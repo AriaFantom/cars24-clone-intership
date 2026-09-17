@@ -1,0 +1,98 @@
+@baseUrl = http://localhost:5035
+@userId = replace-with-user-id
+@carId = replace-with-car-id
+
+GET {{baseUrl}}/health
+
+###
+GET {{baseUrl}}/health/db
+
+###
+POST {{baseUrl}}/api/users/signup
+Content-Type: application/json
+
+{
+  "fullName": "Priya Sharma",
+  "email": "priya@example.com",
+  "password": "example-password-123",
+  "phone": "+919876543210"
+}
+
+###
+POST {{baseUrl}}/api/users/login
+Content-Type: application/json
+
+{
+  "email": "priya@example.com",
+  "password": "example-password-123"
+}
+
+###
+POST {{baseUrl}}/api/cars
+Content-Type: application/json
+
+{
+  "title": "2024 Renault Kwid Climber MT 1.0",
+  "brand": "Renault",
+  "model": "Kwid",
+  "variant": "Climber MT 1.0",
+  "price": 464000,
+  "emi": 9500,
+  "location": "Sholinganallur, Chennai",
+  "category": "Cars24 owned",
+  "specs": {
+    "year": 2024,
+    "km": 19171,
+    "fuel": "Petrol",
+    "transmission": "Manual",
+    "owner": "1st owner",
+    "insurance": "Active"
+  },
+  "images": [],
+  "features": [],
+  "highlights": []
+}
+
+###
+GET {{baseUrl}}/api/cars
+
+###
+GET {{baseUrl}}/api/cars/summaries
+
+###
+GET {{baseUrl}}/api/cars/{{carId}}
+
+###
+POST {{baseUrl}}/api/bookings
+Content-Type: application/json
+
+{
+  "userId": "{{userId}}",
+  "carId": "{{carId}}",
+  "name": "Priya Sharma",
+  "phone": "+919876543210",
+  "email": "priya@example.com",
+  "address": "Chennai, India",
+  "preferredAtUtc": "2026-10-01T10:00:00Z",
+  "paymentMethod": "Bank transfer",
+  "loanRequired": false
+}
+
+###
+GET {{baseUrl}}/api/bookings/user/{{userId}}
+
+###
+POST {{baseUrl}}/api/appointments
+Content-Type: application/json
+
+{
+  "userId": "{{userId}}",
+  "carId": "{{carId}}",
+  "scheduledAtUtc": "2026-10-01T10:00:00Z",
+  "location": "Chennai",
+  "appointmentType": "Test drive",
+  "notes": "Please call before arrival"
+}
+
+###
+GET {{baseUrl}}/api/appointments/user/{{userId}}

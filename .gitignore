@@ -1,0 +1,70 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+[Aa]rtifacts/
+
+# Visual Studio
+.vs/
+*.user
+*.userosscache
+*.suo
+*.rsuser
+*.sln.docstates
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# JetBrains Rider / ReSharper
+.idea/
+*.sln.iml
+_ReSharper*/
+*.[Rr]e[Ss]harper
+
+# NuGet and package manager files
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test results and coverage
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+
+# ASP.NET Core local development files
+appsettings.Local.json
+secrets.json
+*.pfx
+*.publishsettings
+PublishProfiles/
+
+# Environment files and local overrides
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+
+# Logs and runtime files
+*.log
+logs/
+*.pid
+
+# Generated documentation and API artifacts
+wwwroot/lib/
+swagger/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
