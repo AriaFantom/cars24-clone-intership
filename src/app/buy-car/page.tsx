@@ -3,7 +3,7 @@ import { BuyCarExperience } from "@/components/marketplace/buy-car-experience"
 
 export const metadata: Metadata = {
   title: "Buy Used Cars | Cars24",
-  description: "Browse and filter used cars in the Cars24 UI preview.",
+  description: "Browse used cars and request a booking or test drive.",
 }
 
 export default function BuyCarPage() {

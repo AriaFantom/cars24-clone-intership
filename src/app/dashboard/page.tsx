@@ -3,7 +3,7 @@ import { DashboardExperience } from "@/components/marketplace/dashboard-experien
 
 export const metadata: Metadata = {
   title: "Your Dashboard | Cars24",
-  description: "View listed, sold, and bought cars in one dashboard.",
+  description: "Manage your listings, bookings, and appointments.",
 }
 
 export default function DashboardPage() {
