@@ -19,6 +19,8 @@ public sealed class Car
     [BsonId]
     [BsonRepresentation(BsonType.ObjectId)]
     public string? Id { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SellerId { get; set; }
 
     [Required] public string Title { get; set; } = string.Empty;
     [Required] public string Brand { get; set; } = string.Empty;

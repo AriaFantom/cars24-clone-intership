@@ -4,7 +4,7 @@ namespace backend.Services;
 
 public static class PasswordHasher
 {
-    private const int Iterations = 210_000;
+    private const int Iterations = 600_000;
     private const int SaltLength = 16;
     private const int HashLength = 32;
 

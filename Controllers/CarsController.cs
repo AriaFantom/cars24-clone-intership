@@ -3,6 +3,8 @@ using backend.Models;
 using backend.Services;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
+using backend.Security;
+using Microsoft.AspNetCore.Authorization;
 
 namespace backend.Controllers;
 
@@ -36,33 +38,40 @@ public sealed class CarsController(CarService cars) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize]
     public async Task<IActionResult> Create([FromBody] CreateCarRequest request, CancellationToken cancellationToken)
     {
         var car = new Car
         {
+            SellerId = User.UserId(),
             Title = request.Title.Trim(), Brand = request.Brand.Trim(), Model = request.Model.Trim(),
             Variant = request.Variant.Trim(), Price = request.Price, Emi = request.Emi,
-            Location = request.Location.Trim(), Category = request.Category.Trim(),
+            Location = request.Location.Trim(), Category = "Direct seller",
             Specs = request.Specs, Images = request.Images, Features = request.Features,
             Highlights = request.Highlights
         };
         await cars.CreateAsync(car, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = car.Id }, car);
     }
+
+    [HttpGet("mine")]
+    [Authorize]
+    public async Task<IActionResult> Mine(CancellationToken cancellationToken) =>
+        Ok(await cars.GetBySellerAsync(User.UserId(), cancellationToken));
 }
 
 public sealed class CreateCarRequest
 {
-    [Required] public string Title { get; set; } = string.Empty;
-    [Required] public string Brand { get; set; } = string.Empty;
-    [Required] public string Model { get; set; } = string.Empty;
-    public string Variant { get; set; } = string.Empty;
-    [Range(0, long.MaxValue)] public long Price { get; set; }
+    [Required, StringLength(200)] public string Title { get; set; } = string.Empty;
+    [Required, StringLength(80)] public string Brand { get; set; } = string.Empty;
+    [Required, StringLength(80)] public string Model { get; set; } = string.Empty;
+    [StringLength(100)] public string Variant { get; set; } = string.Empty;
+    [Range(1, 1000000000)] public long Price { get; set; }
     [Range(0, long.MaxValue)] public long? Emi { get; set; }
-    [Required] public string Location { get; set; } = string.Empty;
-    public string Category { get; set; } = string.Empty;
+    [Required, StringLength(200)] public string Location { get; set; } = string.Empty;
+    [StringLength(50)] public string Category { get; set; } = string.Empty;
     [Required] public CarSpecs Specs { get; set; } = new();
-    public List<string> Images { get; set; } = [];
-    public List<string> Features { get; set; } = [];
-    public List<string> Highlights { get; set; } = [];
+    [MaxLength(30)] public List<string> Images { get; set; } = [];
+    [MaxLength(30)] public List<string> Features { get; set; } = [];
+    [MaxLength(30)] public List<string> Highlights { get; set; } = [];
 }

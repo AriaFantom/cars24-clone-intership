@@ -1,14 +1,14 @@
+name: cars24-development
 services:
   mongodb:
-    image: mongo:latest
-    container_name: mongodb
+    image: mongo:8.0
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27018:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: admin
-      MONGO_INITDB_ROOT_PASSWORD: changeme
-      MONGO_INITDB_DATABASE: mydb
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME:?Run scripts/setup-dev.ps1 first}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Run scripts/setup-dev.ps1 first}
+      MONGO_INITDB_DATABASE: cars24_dev
     volumes:
       - mongodb_data:/data/db
 
@@ -16,13 +16,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: backend
     restart: unless-stopped
     ports:
-      - "5000:8080"
+      - "127.0.0.1:5035:8080"
     environment:
-      - MongoSettings__ConnectionString=mongodb://admin:changeme@mongodb:27017
-      - MongoSettings__DatabaseName=mydb
+      - ASPNETCORE_ENVIRONMENT=Development
+      - MongoSettings__ConnectionString=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
+      - MongoSettings__DatabaseName=cars24_dev
     depends_on:
       - mongodb
 

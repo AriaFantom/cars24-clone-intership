@@ -3,10 +3,15 @@ using backend.Services;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using backend.Security;
+using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+        .AddEnvironmentVariables().AddCommandLine(args);
 
-builder.Services.AddControllers();
+builder.AddApiSecurity();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -17,7 +22,11 @@ builder.Services.AddOptions<MongoSettings>()
     .ValidateOnStart();
 
 builder.Services.AddSingleton<IMongoClient>(serviceProvider =>
-    new MongoClient(serviceProvider.GetRequiredService<IOptions<MongoSettings>>().Value.ConnectionString));
+{
+    var settings = MongoClientSettings.FromConnectionString(serviceProvider.GetRequiredService<IOptions<MongoSettings>>().Value.ConnectionString);
+    settings.ServerSelectionTimeout = TimeSpan.FromSeconds(5);
+    return new MongoClient(settings);
+});
 builder.Services.AddSingleton(serviceProvider =>
     serviceProvider.GetRequiredService<IMongoClient>()
         .GetDatabase(serviceProvider.GetRequiredService<IOptions<MongoSettings>>().Value.DatabaseName));
@@ -27,12 +36,23 @@ builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<BookingService>();
 builder.Services.AddSingleton<AppointmentService>();
 
-builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
-    .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:3000"])
-    .AllowAnyHeader()
-    .AllowAnyMethod()));
-
 var app = builder.Build();
+
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+app.UseExceptionHandler();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers.CacheControl = "no-store";
+    await next();
+});
 
 if (app.Environment.IsDevelopment())
 {
@@ -41,7 +61,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("Frontend");
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
+app.MapGet("/api/auth/csrf", (IAntiforgery antiforgery, HttpContext context) =>
+    Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken }));
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapGet("/health/db", async (IMongoDatabase database, CancellationToken cancellationToken) =>
 {
@@ -51,6 +76,10 @@ app.MapGet("/health/db", async (IMongoDatabase database, CancellationToken cance
         return Results.Ok(new { status = "ok", database = "connected" });
     }
     catch (MongoException)
+    {
+        return Results.Problem("MongoDB is unavailable.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (TimeoutException)
     {
         return Results.Problem("MongoDB is unavailable.", statusCode: StatusCodes.Status503ServiceUnavailable);
     }

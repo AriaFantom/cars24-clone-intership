@@ -4,6 +4,12 @@ using backend.Services;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using System.Security.Claims;
+using backend.Security;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace backend.Controllers;
 
@@ -12,14 +18,17 @@ namespace backend.Controllers;
 public sealed class UserAuthController(UserService users) : ControllerBase
 {
     [HttpGet("{id}")]
+    [Authorize]
     public async Task<ActionResult<UserResponse>> GetById(string id, CancellationToken cancellationToken)
     {
         if (!ObjectId.TryParse(id, out _)) return BadRequest("Invalid user ID.");
+        if (id != User.UserId()) return NotFound();
         var user = await users.GetByIdAsync(id, cancellationToken);
         return user is null ? NotFound() : Ok(ToResponse(user));
     }
 
     [HttpPost("signup")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> Signup([FromBody] SignupRequest request, CancellationToken cancellationToken)
     {
         var email = request.Email.Trim();
@@ -42,18 +51,41 @@ public sealed class UserAuthController(UserService users) : ControllerBase
             return Conflict(new { message = "Email is already registered." });
         }
 
+        await SignIn(user);
         return CreatedAtAction(nameof(GetById), new { id = user.Id }, ToResponse(user));
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         var user = await users.GetByEmailAsync(request.Email, cancellationToken);
         if (user is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
             return Unauthorized(new { message = "Invalid credentials." });
 
+        await SignIn(user);
         return Ok(ToResponse(user));
     }
+
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> Me(CancellationToken cancellationToken)
+    {
+        var user = await users.GetByIdAsync(User.UserId(), cancellationToken);
+        return user is null ? Unauthorized() : Ok(ToResponse(user));
+    }
+
+    [HttpPost("logout")]
+    [Authorize]
+    public async Task<IActionResult> Logout()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return NoContent();
+    }
+
+    private Task SignIn(User user) => HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+        new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id!)], CookieAuthenticationDefaults.AuthenticationScheme)),
+        new AuthenticationProperties { IsPersistent = false, AllowRefresh = false });
 
     private static UserResponse ToResponse(User user) =>
         new(user.Id!, user.FullName, user.Email, user.Phone);
@@ -61,16 +93,16 @@ public sealed class UserAuthController(UserService users) : ControllerBase
 
 public sealed class SignupRequest
 {
-    [Required] public string FullName { get; set; } = string.Empty;
-    [Required, EmailAddress] public string Email { get; set; } = string.Empty;
-    [Required, MinLength(8)] public string Password { get; set; } = string.Empty;
-    [Required, Phone] public string Phone { get; set; } = string.Empty;
+    [Required, StringLength(100)] public string FullName { get; set; } = string.Empty;
+    [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = string.Empty;
+    [Required, StringLength(128, MinimumLength = 12)] public string Password { get; set; } = string.Empty;
+    [Required, Phone, StringLength(30)] public string Phone { get; set; } = string.Empty;
 }
 
 public sealed class LoginRequest
 {
-    [Required, EmailAddress] public string Email { get; set; } = string.Empty;
-    [Required] public string Password { get; set; } = string.Empty;
+    [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = string.Empty;
+    [Required, StringLength(128)] public string Password { get; set; } = string.Empty;
 }
 
 public sealed record UserResponse(string Id, string FullName, string Email, string Phone);
