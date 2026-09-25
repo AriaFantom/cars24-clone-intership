@@ -36,8 +36,7 @@ export function SiteFooter() {
             Better drives, better lives.
           </p>
           <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-            <MapPin className="mt-0.5 size-4 shrink-0" /> West Bengal,
-            India
+            <MapPin className="mt-0.5 size-4 shrink-0" /> West Bengal, India
           </p>
           <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="size-4" /> Your journey matters

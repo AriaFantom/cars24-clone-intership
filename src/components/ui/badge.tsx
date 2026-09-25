@@ -1,9 +1,18 @@
-import * as React from "react"
+import * as React from "react";
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 function Badge({ className, ...props }: React.ComponentProps<"span">) {
-  return <span data-slot="badge" className={cn("inline-flex items-center justify-center rounded-md border border-transparent bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground", className)} {...props} />
+  return (
+    <span
+      data-slot="badge"
+      className={cn(
+        "inline-flex items-center justify-center rounded-md border border-transparent bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
-export { Badge }
+export { Badge };
