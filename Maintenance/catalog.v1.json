@@ -1,0 +1,33 @@
+{
+  "version": "2026-09-25-v1",
+  "researchedAt": "2026-09-25",
+  "assumedAnnualKm": 10000,
+  "ageBands": [
+    { "min": 0, "multiplier": 1.00 },
+    { "min": 3, "multiplier": 1.15 },
+    { "min": 6, "multiplier": 1.30 },
+    { "min": 10, "multiplier": 1.50 }
+  ],
+  "mileageBands": [
+    { "min": 0, "multiplier": 1.00 },
+    { "min": 40001, "multiplier": 1.15 },
+    { "min": 80001, "multiplier": 1.30 },
+    { "min": 120001, "multiplier": 1.50 }
+  ],
+  "models": [
+    { "brand": "Renault", "model": "Kwid", "serviceMin": 2125, "serviceMax": 2125, "reserveMin": 1800, "reserveMax": 3500, "serviceIntervalKm": 10000, "sources": [{ "title": "Kwid service cost schedule", "url": "https://www.cardekho.com/renault-kwid/service-cost.htm" }, { "title": "Kwid tyre prices and life", "url": "https://www.spinny.com/blog/renault-kwid-tyre-guide/" }] },
+    { "brand": "Hyundai", "model": "i20 Active", "serviceMin": 3513, "serviceMax": 3928, "reserveMin": 2000, "reserveMax": 4000, "serviceIntervalKm": 10000, "sources": [{ "title": "i20 Active service cost schedule", "url": "https://www.cardekho.com/hyundai/i20-active/service-cost" }, { "title": "i20 running and wear costs", "url": "https://www.spinny.com/blog/hyundai-i20-running-cost-breakdown-5-year-service-cost-fuel-cost/" }] },
+    { "brand": "Tata", "model": "Nexon", "serviceMin": 4819, "serviceMax": 6272, "reserveMin": 2200, "reserveMax": 4500, "serviceIntervalKm": 15000, "sources": [{ "title": "2020–2023 Nexon service cost schedule", "url": "https://www.cardekho.com/tata/nexon-2020-2023/service-cost" }, { "title": "Nexon running and repair costs", "url": "https://www.spinny.com/blog/tata-nexon-running-cost-5-year-service-cost-fuel-cost/" }] },
+    { "brand": "Maruti Suzuki", "model": "Baleno", "serviceMin": 3656, "serviceMax": 5517, "reserveMin": 2200, "reserveMax": 4200, "serviceIntervalKm": 10000, "sources": [{ "title": "2015–2022 Baleno service cost schedule", "url": "https://www.cardekho.com/maruti-baleno-2015-2022/service-cost.htm" }, { "title": "2022–2026 Baleno service cost schedule", "url": "https://www.cardekho.com/maruti-baleno-2022-2026/service-cost.htm" }, { "title": "Baleno tyre price guide", "url": "https://www.spinny.com/blog/maruti-suzuki-baleno-tyre-guide/" }] },
+    { "brand": "Mahindra", "model": "Thar", "serviceMin": 7113, "serviceMax": 7113, "reserveMin": 8000, "reserveMax": 14000, "serviceIntervalKm": 10000, "sources": [{ "title": "Thar running and service costs", "url": "https://www.cars24.com/article/mahindra-thar-running-cost/" }, { "title": "Thar tyre price guide", "url": "https://www.spinny.com/blog/mahindra-thar-tyre-guide/" }] },
+    { "brand": "Honda", "model": "City", "serviceMin": 11097, "serviceMax": 11097, "reserveMin": 4000, "reserveMax": 7000, "serviceIntervalKm": 10000, "sources": [{ "title": "Fourth-generation City service cost schedule", "url": "https://www.cardekho.com/honda-city-4th-generation/service-cost.htm" }, { "title": "City running and wear costs", "url": "https://www.cars24.com/article/honda-city-running-cost/" }] }
+  ],
+  "brandFallbacks": [
+    { "brand": "Renault", "serviceMin": 2034, "serviceMax": 2125, "reserveMin": 1800, "reserveMax": 3500, "sources": [{ "title": "Kwid service costs", "url": "https://www.cardekho.com/renault-kwid/service-cost.htm" }, { "title": "Triber service costs", "url": "https://www.cardekho.com/renault/triber-2019-2025/service-cost" }] },
+    { "brand": "Hyundai", "serviceMin": 2944, "serviceMax": 3991, "reserveMin": 2000, "reserveMax": 4000, "sources": [{ "title": "i20 Active service costs", "url": "https://www.cardekho.com/hyundai/i20-active/service-cost" }, { "title": "Grand i10 Nios service costs", "url": "https://www.cardekho.com/hyundai/grand-i10-nios/service-cost" }] },
+    { "brand": "Tata", "serviceMin": 4712, "serviceMax": 6272, "reserveMin": 2200, "reserveMax": 4500, "sources": [{ "title": "Nexon service costs", "url": "https://www.cardekho.com/tata/nexon-2020-2023/service-cost" }, { "title": "Punch service costs", "url": "https://www.cardekho.com/tata/punch-2021-2026/service-cost" }] },
+    { "brand": "Maruti Suzuki", "serviceMin": 3656, "serviceMax": 5392, "reserveMin": 2200, "reserveMax": 4200, "sources": [{ "title": "Baleno service costs", "url": "https://www.cardekho.com/maruti-baleno-2015-2022/service-cost.htm" }, { "title": "Swift service costs", "url": "https://www.cardekho.com/maruti/swift-2021-2024/service-cost" }] },
+    { "brand": "Mahindra", "serviceMin": 3499, "serviceMax": 7113, "reserveMin": 4000, "reserveMax": 10000, "sources": [{ "title": "Thar running costs", "url": "https://www.cars24.com/article/mahindra-thar-running-cost/" }, { "title": "XUV300 service costs", "url": "https://www.cardekho.com/mahindra/xuv300/service-cost" }] },
+    { "brand": "Honda", "serviceMin": 5468, "serviceMax": 11097, "reserveMin": 3000, "reserveMax": 7000, "sources": [{ "title": "Fourth-generation City service costs", "url": "https://www.cardekho.com/honda-city-4th-generation/service-cost.htm" }, { "title": "Second-generation Amaze service costs", "url": "https://www.cardekho.com/honda/amaze-2nd-gen/service-cost" }] }
+  ]
+}

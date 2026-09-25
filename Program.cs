@@ -32,6 +32,8 @@ builder.Services.AddSingleton(serviceProvider =>
         .GetDatabase(serviceProvider.GetRequiredService<IOptions<MongoSettings>>().Value.DatabaseName));
 
 builder.Services.AddSingleton<CarService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<MaintenanceEstimateService>();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<BookingService>();
 builder.Services.AddSingleton<AppointmentService>();

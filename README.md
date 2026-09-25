@@ -16,7 +16,8 @@ To run both services in Docker, use `docker compose up --build` from this direct
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/cars`, `GET /api/cars/summaries`, `GET /api/cars/{id}` | Browse cars |
+| `GET /api/cars`, `GET /api/cars/summaries`, `GET /api/cars/{id}` | Browse cars with an optional maintenance summary |
+| `GET /api/cars/{id}/maintenance-estimate` | Public maintenance budget, assumptions, insights, and sources |
 | `POST /api/cars` | Add a car |
 | `POST /api/users/signup`, `POST /api/users/login`, `GET /api/users/{id}` | User accounts |
 | `POST /api/bookings`, `GET /api/bookings/{id}`, `GET /api/bookings/user/{userId}` | Bookings |
@@ -24,4 +25,6 @@ To run both services in Docker, use `docker compose up --build` from this direct
 
 Create a user and a car first, then use their returned MongoDB IDs to create a booking or appointment. Dates are ISO 8601 UTC timestamps. User passwords are stored as salted PBKDF2 hashes and are never returned by the API.
 
-This is a development baseline, not a complete authorization system: login validates credentials but does not issue a session or token, and the other routes are not access-controlled. Add authentication/authorization before exposing it publicly. The frontend currently uses demo data and is not wired to this API.
+Maintenance estimates are computed from the versioned [catalog](Maintenance/catalog.v1.json), never stored in MongoDB. The catalog records sourced service schedules and wear-cost references for six starter models. Its wear/repair reserve is an explicit budgeting assumption, and brand fallback uses a small researched model sample rather than claiming a manufacturer brand average. Listing year provides approximate age; no maintenance history is assumed. Review and update the catalog's research date, sources and planning ranges before production use.
+
+Run `dotnet run --project tests/MaintenanceChecks.csproj` for calculation and threshold checks. Run `python scripts/smoke-test.py http://localhost:5036` against a development API configured with an isolated test database for API, CORS and booking checks.

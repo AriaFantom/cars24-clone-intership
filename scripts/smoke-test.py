@@ -72,6 +72,15 @@ user_a, profile_a = register(alice, "alice")
 user_b, _ = register(bob, "bob")
 car, _ = alice.call("/api/cars", "POST", {"title": "Integration test car", "brand": "Tata", "model": "Nexon", "price": 700000, "location": "Test city", "category": "Cars24 owned", "specs": {"year": 2022, "km": 12000, "fuel": "Petrol", "transmission": "Manual"}}, expected=201)
 assert car["category"] == "Direct seller" and "sellerId" not in car
+listed, _ = anonymous.call("/api/cars")
+listed_car = next(row for row in listed if row["id"] == car["id"])
+assert listed_car["maintenance"]["status"] == "available"
+detail, _ = anonymous.call(f'/api/cars/{car["id"]}/maintenance-estimate')
+assert detail["summary"] == listed_car["maintenance"]
+assert detail["annualTotal"] == detail["annualService"] + detail["annualWearAndRepairReserve"]
+assert detail["sources"] and detail["researchedAt"]
+anonymous.call("/api/cars/not-an-id/maintenance-estimate", expected=400)
+anonymous.call("/api/cars/507f1f77bcf86cd799439011/maintenance-estimate", expected=404)
 mine, _ = alice.call("/api/cars/mine")
 assert car["id"] in [row["id"] for row in mine]
 other, _ = bob.call("/api/cars/mine")
