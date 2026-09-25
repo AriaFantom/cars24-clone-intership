@@ -26,6 +26,6 @@ npm run lint
 npm run build
 ```
 
-The existing Roboto font is downloaded during builds, so build-time internet access is required. The backend's `scripts/smoke-test.py` verifies the API integration and security boundaries against an isolated database.
+The app uses a system font, so production builds do not require a font download. The backend's `scripts/smoke-test.py` verifies the API integration and security boundaries against an isolated database.
 
 Current scope: listings, authentication, bookings, and test-drive requests are persisted. Payments, completed-sale workflows, notifications, image upload, account recovery, and persistent favorites are not implemented. Home-page promotional content and vehicle photo placeholders remain presentational.

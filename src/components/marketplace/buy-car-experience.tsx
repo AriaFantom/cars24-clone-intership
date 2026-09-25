@@ -21,6 +21,7 @@ import { formatRupees } from "@/lib/demo-cars";
 import { api, errorMessage, type Car } from "@/lib/api";
 import { BookingForm } from "./booking-form";
 import { MarketplaceNav } from "./marketplace-nav";
+import { MaintenancePanel } from "./maintenance-panel";
 
 const brands = [
   "Maruti Suzuki",
@@ -105,6 +106,7 @@ function CarCard({
             {car.location}
           </p>
         </div>
+        <MaintenancePanel car={car} />
         <Button onClick={onBook}>Book / test drive</Button>
       </CardContent>
     </Card>

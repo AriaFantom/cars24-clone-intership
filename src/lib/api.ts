@@ -79,6 +79,7 @@ export type Car = {
   price: number;
   location: string;
   category: string;
+  maintenance?: MaintenanceSummary | null;
   specs: {
     year: number;
     km: number;
@@ -86,6 +87,30 @@ export type Car = {
     transmission: string;
     owner: string;
   };
+};
+export type MaintenanceSummary = {
+  status: "available" | "unavailable";
+  level: string;
+  monthlyEstimate: number | null;
+  basis: string | null;
+};
+export type MaintenanceEstimate = {
+  summary: MaintenanceSummary;
+  monthlyLow: number | null;
+  monthlyHigh: number | null;
+  annualTotal: number | null;
+  annualService: number | null;
+  annualWearAndRepairReserve: number | null;
+  ageYears: number;
+  kilometres: number;
+  ageMultiplier: number;
+  mileageMultiplier: number;
+  reasons: string[];
+  insights: { text: string }[];
+  sources: { title: string; url: string }[];
+  researchedAt: string | null;
+  catalogVersion: string;
+  methodology: string;
 };
 export type Booking = {
   id: string;
