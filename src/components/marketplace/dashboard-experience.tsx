@@ -16,6 +16,8 @@ import {
   type Appointment,
 } from "@/lib/api";
 import { formatRupees } from "@/lib/demo-cars";
+import { MarketplaceHub } from "./marketplace-hub";
+import { revokeThisDevice } from "@/lib/push-client";
 
 export function DashboardExperience() {
   const [user, setUser] = useState<User | null>(null);
@@ -69,7 +71,9 @@ export function DashboardExperience() {
   async function logout() {
     setError("");
     try {
+      await revokeThisDevice().catch(() => {});
       await api("/api/users/logout", { method: "POST" });
+      window.dispatchEvent(new Event("cars24:auth"));
       setUser(null);
       setCars([]);
       setBookings([]);
@@ -121,6 +125,7 @@ export function DashboardExperience() {
             onSignedIn={(current) => {
               setUser(current);
               setRefresh(refresh + 1);
+              window.dispatchEvent(new Event("cars24:auth"));
             }}
           />
         ) : (
@@ -183,7 +188,7 @@ export function DashboardExperience() {
                 </p>
               )}
             </section>
-            <section>
+            <section id="appointments">
               <h2 className="mb-4 text-xl font-semibold">
                 Your appointments ({appointments.length})
               </h2>
@@ -201,6 +206,14 @@ export function DashboardExperience() {
                       <p className="mt-2 text-sm text-muted-foreground">
                         {appointment.status}
                       </p>
+                      {["Pending", "Confirmed"].includes(appointment.status) && (
+                        <Button size="sm" variant="outline" className="mt-2" onClick={async () => {
+                          try {
+                            await api(`/api/appointments/${appointment.id}/cancel`, { method: "POST" });
+                            setRefresh((value) => value + 1);
+                          } catch (error) { setError(errorMessage(error)); }
+                        }}>Cancel appointment</Button>
+                      )}
                     </CardContent>
                   </Card>
                 ))}
@@ -211,6 +224,7 @@ export function DashboardExperience() {
                 </p>
               )}
             </section>
+            <MarketplaceHub user={user} myCars={cars} />
           </>
         )}
       </main>

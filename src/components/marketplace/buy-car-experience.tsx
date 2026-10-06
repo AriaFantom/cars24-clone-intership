@@ -18,10 +18,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ImagePlaceholder } from "@/components/landing/image-placeholder";
 import { formatRupees } from "@/lib/demo-cars";
-import { api, errorMessage, type Car } from "@/lib/api";
+import { api, errorMessage, type Car, type User } from "@/lib/api";
 import { BookingForm } from "./booking-form";
 import { MarketplaceNav } from "./marketplace-nav";
 import { MaintenancePanel } from "./maintenance-panel";
+import { ListingActions } from "./listing-actions";
 
 const brands = [
   "Maruti Suzuki",
@@ -57,11 +58,12 @@ function CarCard({
 }: {
   car: Car;
   saved: boolean;
-  onSave: () => void;
+  onSave: () => Promise<void>;
   onBook: () => void;
 }) {
+  const [saveStatus, setSaveStatus] = useState("");
   return (
-    <Card className="overflow-hidden rounded-2xl py-0 shadow-sm">
+    <Card id={`car-${car.id}`} className="overflow-hidden rounded-2xl py-0 shadow-sm">
       <div className="relative h-44 bg-muted/40 p-3">
         <ImagePlaceholder
           label={`${car.brand} ${car.model} photo`}
@@ -75,7 +77,7 @@ function CarCard({
             saved ? `Remove ${car.model} from saved cars` : `Save ${car.model}`
           }
           aria-pressed={saved}
-          onClick={onSave}
+          onClick={() => void onSave().catch((error) => setSaveStatus(errorMessage(error)))}
         >
           <Heart className={saved ? "fill-primary text-primary" : ""} />
         </Button>
@@ -107,6 +109,8 @@ function CarCard({
           </p>
         </div>
         <MaintenancePanel car={car} />
+        <ListingActions car={car} />
+        {saveStatus && <p role="status" className="text-xs">{saveStatus}</p>}
         <Button onClick={onBook}>Book / test drive</Button>
       </CardContent>
     </Card>
@@ -121,6 +125,7 @@ export function BuyCarExperience() {
   const [sortLowFirst, setSortLowFirst] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [signedIn, setSignedIn] = useState(false);
 
   const [inventory, setInventory] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,6 +151,12 @@ export function BuyCarExperience() {
       active = false;
     };
   }, [refresh]);
+  useEffect(() => {
+    api<User>("/api/users/me").then(() => {
+      setSignedIn(true);
+      return api<string[]>("/api/marketplace/saved-cars");
+    }).then(setSavedIds).catch(() => setSignedIn(false));
+  }, []);
 
   const cars = useMemo(() => {
     const filtered = inventory.filter((car) => {
@@ -347,13 +358,12 @@ export function BuyCarExperience() {
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}
                       saved={savedIds.includes(car.id)}
-                      onSave={() =>
-                        setSavedIds((ids) =>
-                          ids.includes(car.id)
-                            ? ids.filter((id) => id !== car.id)
-                            : [...ids, car.id],
-                        )
-                      }
+                      onSave={async () => {
+                        if (!signedIn) throw new Error("Please sign in to save cars and receive price alerts.");
+                        const alreadySaved = savedIds.includes(car.id);
+                        await api(`/api/marketplace/saved-cars/${car.id}${alreadySaved ? "/remove" : ""}`, { method: "POST" });
+                        setSavedIds((ids) => alreadySaved ? ids.filter((id) => id !== car.id) : [...ids, car.id]);
+                      }}
                     />
                   ))}
                 </div>

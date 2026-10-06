@@ -28,4 +28,5 @@ npm run build
 
 The app uses a system font, so production builds do not require a font download. The backend's `scripts/smoke-test.py` verifies the API integration and security boundaries against an isolated database.
 
-Current scope: listings, authentication, bookings, and test-drive requests are persisted. Payments, completed-sale workflows, notifications, image upload, account recovery, and persistent favorites are not implemented. Home-page promotional content and vehicle photo placeholders remain presentational.
+Payments, completed-sale workflows, and account recovery are not implemented. Home-page promotional content and vehicle photo placeholders remain presentational.
+The dashboard now includes private offers, seller appointment decisions, conversations, price editing, and notification preferences. Signed-in saved cars persist and receive price-drop alerts. The inbox works without Firebase; push activates only after the backend Firebase settings are configured and the user enables it on a supported device. Attachments require the backend scanner service. The app manifest supports Home Screen installation.

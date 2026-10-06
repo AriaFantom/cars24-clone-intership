@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CarFront, MapPin, Menu, Search, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NotificationCenter } from "./notification-center";
 
 const links = [
   { label: "Home", href: "/" },
@@ -93,6 +94,7 @@ export function MarketplaceNav({
             </Button>
           ))}
         </nav>
+        <NotificationCenter />
         <Button
           variant={brand ? "secondary" : "outline"}
           size="sm"

@@ -20,7 +20,8 @@ export async function api<T>(
   if (!baseUrl)
     throw new ApiError("The API address has not been configured.", 0);
   const headers = new Headers(options.headers);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (options.body && !(options.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
   if (
     options.method &&
     !["GET", "HEAD"].includes(options.method.toUpperCase())
@@ -77,6 +78,7 @@ export type Car = {
   model: string;
   variant: string;
   price: number;
+  version?: number;
   location: string;
   category: string;
   maintenance?: MaintenanceSummary | null;
@@ -120,10 +122,60 @@ export type Booking = {
 };
 export type Appointment = {
   id: string;
+  carId: string;
   scheduledAtUtc: string;
   location: string;
   status: string;
 };
+export type Offer = {
+  id: string;
+  carId: string;
+  buyerId: string;
+  sellerId: string;
+  amount: number;
+  status: string;
+  history: { amount: number; status: string; atUtc: string }[];
+};
+export type Conversation = {
+  id: string;
+  carId: string;
+  buyerId: string;
+  sellerId: string;
+  blockedBy: string | null;
+};
+export type ChatMessage = {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  recipientId: string;
+  text: string;
+  attachmentIds: string[];
+  createdAtUtc: string;
+  readAtUtc: string | null;
+};
+export type NotificationItem = {
+  id: string;
+  category: string;
+  title: string;
+  url: string;
+  createdAtUtc: string;
+  readAtUtc: string | null;
+};
+export type NotificationPage = {
+  items: NotificationItem[];
+  nextCursor: string | null;
+  unread: number;
+};
+export type NotificationPreferences = {
+  inApp: Record<string, boolean>;
+  push: Record<string, boolean>;
+  pushPaused: boolean;
+  quietHoursEnabled: boolean;
+  quietStart: string;
+  quietEnd: string;
+  timeZone: string;
+};
+export const apiBaseUrl = baseUrl;
 export const errorMessage = (error: unknown) =>
   error instanceof Error
     ? error.message
