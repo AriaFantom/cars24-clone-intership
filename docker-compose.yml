@@ -23,8 +23,19 @@ services:
       - ASPNETCORE_ENVIRONMENT=Development
       - MongoSettings__ConnectionString=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
       - MongoSettings__DatabaseName=cars24_dev
+      - Attachments__ClamAvHost=clamav
     depends_on:
       - mongodb
+      - clamav
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
 
 volumes:
   mongodb_data:
+  clamav_data:

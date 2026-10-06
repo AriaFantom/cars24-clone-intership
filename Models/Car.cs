@@ -34,6 +34,8 @@ public sealed class Car
     public List<string> Images { get; set; } = [];
     public List<string> Features { get; set; } = [];
     public List<string> Highlights { get; set; } = [];
+    public int Version { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public List<PendingNotice> PendingNotices { get; set; } = [];
     [BsonIgnore]
     public backend.Services.MaintenanceSummary? Maintenance { get; set; }
 }

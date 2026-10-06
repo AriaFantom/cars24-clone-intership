@@ -1,5 +1,6 @@
 using backend.Models;
 using backend.Services;
+using System.Text;
 
 var catalog = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Maintenance/catalog.v1.json"));
 var clock = new FixedClock(new DateTimeOffset(2026, 9, 25, 0, 0, 0, TimeSpan.Zero));
@@ -37,7 +38,23 @@ Check(estimate.Insights.All(i => !i.Text.Contains("likely to need replacement", 
 Check(estimate.Insights.All(i => i.Text.Contains("records") || i.Text.Contains("inspection")), "history warning");
 var missingCatalog = new MaintenanceEstimateService(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.json"), clock);
 Check(missingCatalog.Estimate(Car(2020, 80001)).Summary.Status == "unavailable", "missing catalog does not block listings");
-Console.WriteLine($"Passed {checkedCount} maintenance checks.");
+var quiet = new NotificationPreferences
+{
+    QuietHoursEnabled = true, QuietStart = "22:00", QuietEnd = "08:00", TimeZone = "Asia/Kolkata"
+};
+Check(QuietHours.NextAllowedUtc(new DateTime(2026, 10, 6, 17, 0, 0, DateTimeKind.Utc), quiet)
+    == new DateTime(2026, 10, 7, 2, 30, 0, DateTimeKind.Utc), "overnight quiet hours");
+Check(QuietHours.NextAllowedUtc(new DateTime(2026, 10, 6, 4, 0, 0, DateTimeKind.Utc), quiet)
+    == new DateTime(2026, 10, 6, 4, 0, 0, DateTimeKind.Utc), "outside quiet hours");
+quiet.TimeZone = "America/New_York";
+quiet.QuietStart = "22:00";
+quiet.QuietEnd = "01:30";
+Check(QuietHours.NextAllowedUtc(new DateTime(2026, 11, 1, 4, 30, 0, DateTimeKind.Utc), quiet)
+    == new DateTime(2026, 11, 1, 6, 30, 0, DateTimeKind.Utc), "daylight-saving overlap");
+Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n/Encrypt")) is null, "encrypted PDF rejected");
+Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj")) == "application/pdf", "PDF signature");
+Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("fake.jpg")) is null, "spoofed image rejected");
+Console.WriteLine($"Passed {checkedCount} calculation, timing, and file checks.");
 
 sealed class FixedClock(DateTimeOffset now) : TimeProvider
 {

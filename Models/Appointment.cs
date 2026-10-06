@@ -16,4 +16,5 @@ public sealed class Appointment
     public string Status { get; set; } = "Pending";
     public string Notes { get; set; } = string.Empty;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    [System.Text.Json.Serialization.JsonIgnore] public List<PendingNotice> PendingNotices { get; set; } = [];
 }

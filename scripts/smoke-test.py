@@ -4,9 +4,12 @@ Run against an isolated database: MongoSettings__DatabaseName=cars24_integration
 Usage: python scripts/smoke-test.py http://localhost:5036
 """
 import http.cookiejar
+import base64
 import json
 import secrets
 import sys
+import time
+import uuid
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -37,9 +40,31 @@ class Client:
         assert response.status == expected, f"{method} {path}: expected {expected}, got {response.status}: {raw[:300]!r}"
         try:
             payload = json.loads(raw) if raw else None
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             payload = None
         return payload, response.headers
+
+    def upload(self, path, data, filename, expected=200):
+        token, _ = self.call("/api/auth/csrf")
+        boundary = "cars24-" + secrets.token_hex(12)
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"clientMessageId\"\r\n\r\n"
+                f"{self.client_message_id}\r\n--{boundary}\r\n"
+                f"Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
+                "Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        request = urllib.request.Request(BASE + path, data=body, method="POST", headers={
+            "Origin": ORIGIN, "X-CSRF-TOKEN": token["token"],
+            "Content-Type": f"multipart/form-data; boundary={boundary}"
+        })
+        try:
+            response = self.opener.open(request, timeout=20)
+        except urllib.error.HTTPError as error:
+            response = error
+        raw = response.read()
+        assert response.status == expected, f"upload {path}: expected {expected}, got {response.status}: {raw[:300]!r}"
+        try:
+            return json.loads(raw) if raw else None
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
 
 
 anonymous, alice, bob = Client(), Client(), Client()
@@ -97,6 +122,57 @@ for route in [f'/api/users/{user_a["id"]}', f'/api/bookings/{booking["id"]}', f'
 alice.call("/api/cars", "POST", {"title": "Invalid"}, expected=400)
 alice.call("/api/appointments", "POST", {"carId": car["id"], "scheduledAtUtc": "2000-01-01T00:00:00Z", "location": "Test city", "appointmentType": "Test drive"}, expected=400)
 print("PASS: signup, private sessions, listings, bookings, appointments, ownership enforcement and validation")
+anonymous.call("/api/notifications", expected=401)
+prefs, _ = bob.call("/api/notifications/preferences")
+assert prefs["isDefault"] and prefs["preferences"]["inApp"]["message"]
+bob.call(f'/api/marketplace/saved-cars/{car["id"]}', "POST", expected=204)
+alice.call(f'/api/marketplace/cars/{car["id"]}/price', "POST", {"price": 690000})
+saved, _ = bob.call("/api/marketplace/saved-cars")
+assert car["id"] in saved
+bob.call(f'/api/marketplace/cars/{car["id"]}/price', "POST", {"price": 680000}, expected=404)
+offer, _ = bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000})
+bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000}, expected=409)
+bob.call(f'/api/marketplace/offers/{offer["id"]}/accept', "POST", expected=404)
+accepted, _ = alice.call(f'/api/marketplace/offers/{offer["id"]}/accept', "POST")
+assert accepted["status"] == "Accepted"
+alice.call(f'/api/marketplace/offers/{offer["id"]}/accept', "POST", expected=409)
+seller_appointment, _ = bob.call("/api/appointments", "POST", {
+    "carId": car["id"], "scheduledAtUtc": when, "location": "Test city",
+    "appointmentType": "Test drive"
+}, expected=201)
+confirmed, _ = alice.call(f'/api/appointments/{seller_appointment["id"]}/confirm', "POST")
+assert confirmed["status"] == "Confirmed"
+alice.call(f'/api/appointments/{seller_appointment["id"]}/confirm', "POST", expected=409)
+conversation, _ = bob.call("/api/conversations", "POST", {"carId": car["id"]})
+message, _ = bob.call(f'/api/conversations/{conversation["id"]}/messages', "POST", {
+    "clientMessageId": str(uuid.uuid4()), "text": "Is this car available?", "attachmentIds": []
+})
+messages, _ = alice.call(f'/api/conversations/{conversation["id"]}/messages')
+assert messages["items"][0]["id"] == message["id"]
+anonymous.call(f'/api/conversations/{conversation["id"]}/messages', expected=401)
+bob.client_message_id = str(uuid.uuid4())
+png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
+file = bob.upload(f'/api/conversations/{conversation["id"]}/attachments', png, "car.png")
+assert file["mime"] == "image/png"
+attached, _ = bob.call(f'/api/conversations/{conversation["id"]}/messages', "POST", {
+    "clientMessageId": bob.client_message_id, "text": "Car photo", "attachmentIds": [file["id"]]
+})
+assert attached["attachmentIds"] == [file["id"]]
+alice.call(f'/api/conversations/{conversation["id"]}/attachments/{file["id"]}')
+anonymous.call(f'/api/conversations/{conversation["id"]}/attachments/{file["id"]}', expected=401)
+bob.client_message_id = str(uuid.uuid4())
+bob.upload(f'/api/conversations/{conversation["id"]}/attachments', b"not an image", "fake.jpg", expected=400)
+bob.upload(f'/api/conversations/{conversation["id"]}/attachments', b"%PDF-1.7\n/Encrypt", "locked.pdf", expected=400)
+for _ in range(12):
+    buyer_alerts, _ = bob.call("/api/notifications")
+    seller_alerts, _ = alice.call("/api/notifications")
+    if {"priceDrop", "offer", "appointment"} <= {item["category"] for item in buyer_alerts["items"]} and \
+       {"offer", "appointment", "message"} <= {item["category"] for item in seller_alerts["items"]}:
+        break
+    time.sleep(1)
+else:
+    raise AssertionError("Expected marketplace alerts were not materialized")
+print("PASS: offers, seller decisions, saved-car price drops, private chat, and notifications")
 alice.call("/api/users/logout", "POST", expected=204)
 alice.call("/api/users/me", expected=401)
 alice.call("/api/users/login", "POST", {"email": profile_a["email"], "password": password})

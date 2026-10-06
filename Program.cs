@@ -37,6 +37,11 @@ builder.Services.AddSingleton<MaintenanceEstimateService>();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<BookingService>();
 builder.Services.AddSingleton<AppointmentService>();
+builder.Services.AddSingleton<MarketplaceStore>();
+builder.Services.AddHttpClient("fcm", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<FcmSender>();
+builder.Services.AddSingleton<AttachmentScanner>();
+builder.Services.AddHostedService<NotificationPipeline>();
 
 var app = builder.Build();
 

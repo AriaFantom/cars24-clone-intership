@@ -1,14 +1,14 @@
 # Cars marketplace backend
 
-ASP.NET Core 10 API backed by MongoDB. The models and controller/service structure are adapted from the provided Cars24 sample. The API covers cars, user signup/login, bookings, and appointments.
+ASP.NET Core 10 API backed by MongoDB. The API covers cars, user accounts, bookings, appointments, private offers, saved-car price alerts, messaging, and notifications.
 
 ## Run locally
 
-1. Start MongoDB. From this directory, `docker compose up -d mongodb` starts the included local database. The default local connection is `mongodb://admin:changeme@localhost:27017` and database `mydb`.
+1. Run `./scripts/setup-dev.ps1` if this checkout is new. Start MongoDB with `docker compose up -d mongodb`. To test file attachments, also run `docker compose up -d clamav`, then set `Attachments__ClamAvHost=localhost` for a directly-run API and expose the ClamAV port locally. The Docker API service connects to the included ClamAV service automatically.
 2. Run `dotnet run --launch-profile http` from this directory.
 3. Open `http://localhost:5035/swagger` for the API, or use [backend.http](backend.http) for example requests. `GET /health/db` checks the MongoDB connection.
 
-To run both services in Docker, use `docker compose up --build` from this directory. The API then listens on `http://localhost:5000` and reaches MongoDB through the Compose network.
+To run the API, MongoDB, and scanner in Docker, use `docker compose up --build` from this directory. The API listens on `http://localhost:5035`.
 
 `MongoSettings__ConnectionString` and `MongoSettings__DatabaseName` override the values in `appsettings.json`. Change the example database credentials before using the Compose file outside local development. `Cors__AllowedOrigins__0` can override the default frontend origin (`http://localhost:3000`).
 
@@ -22,9 +22,26 @@ To run both services in Docker, use `docker compose up --build` from this direct
 | `POST /api/users/signup`, `POST /api/users/login`, `GET /api/users/{id}` | User accounts |
 | `POST /api/bookings`, `GET /api/bookings/{id}`, `GET /api/bookings/user/{userId}` | Bookings |
 | `POST /api/appointments`, `GET /api/appointments/{id}`, `GET /api/appointments/user/{userId}` | Appointments |
+| `GET/POST /api/marketplace/saved-cars`, `POST /api/marketplace/cars/{id}/price` | Saved cars and seller price updates |
+| `GET/POST /api/marketplace/offers`, `POST /api/marketplace/offers/{id}/{decision}` | Private offers |
+| `GET/POST /api/conversations`, `GET/POST /api/conversations/{id}/messages` | Private chat |
+| `POST /api/conversations/{id}/attachments`, `GET /api/conversations/{id}/attachments/{fileId}` | Scanned private files |
+| `GET /api/notifications`, `GET/POST /api/notifications/preferences`, `GET /api/notifications/stream` | Inbox, choices, and live events |
 
 Create a user and a car first, then use their returned MongoDB IDs to create a booking or appointment. Dates are ISO 8601 UTC timestamps. User passwords are stored as salted PBKDF2 hashes and are never returned by the API.
 
 Maintenance estimates are computed from the versioned [catalog](Maintenance/catalog.v1.json), never stored in MongoDB. The catalog records sourced service schedules and wear-cost references for six starter models. Its wear/repair reserve is an explicit budgeting assumption, and brand fallback uses a small researched model sample rather than claiming a manufacturer brand average. Listing year provides approximate age; no maintenance history is assumed. Review and update the catalog's research date, sources and planning ranges before production use.
 
 Run `dotnet run --project tests/MaintenanceChecks.csproj` for calculation and threshold checks. Run `python scripts/smoke-test.py http://localhost:5036` against a development API configured with an isolated test database for API, CORS and booking checks.
+
+## Push and file security
+
+Push starts in **simulated** mode. The API records simulated delivery separately from FCM acceptance; it does not claim that a device received a push. In-app notifications work without Firebase. To enable real push:
+
+1. Create a Firebase project and web app, enable Cloud Messaging and its Registration API, and generate a Web Push VAPID public key.
+2. Store a Firebase service-account JSON **outside the repository** on a protected backend volume. Set `Firebase__ProjectId`, `Firebase__ServiceAccountPath`, `Firebase__FrontendOrigin`, and the public web values `Firebase__Web__ApiKey`, `Firebase__Web__AuthDomain`, `Firebase__Web__AppId`, `Firebase__Web__MessagingSenderId`, and `Firebase__Web__VapidPublicKey`. Configure an HTTPS frontend origin for production.
+3. Test a real device from Notification settings. The browser requests permission only when the user enables push. The server uses FCM HTTP v1 with a short-lived OAuth access token; no service credential is sent to browsers.
+
+The web client loads Firebase's hosted compatibility scripts only when push is enabled. Keep the Firebase project, service account, and VAPID keys together. Failed FCM requests retry; invalid registrations are removed. The worker logs structured push backlog counts and scanner readiness every minute, warning when jobs have been pending over five minutes or scanning is unavailable.
+
+Attachments require a reachable ClamAV daemon. Uploads fail closed when scanning is unavailable. JPEG, PNG, WebP, and unencrypted PDFs are accepted, up to 10 MB per file and five files per message. Stored files are accessible only to conversation participants. The worker removes unreferenced staged files after 24 hours.
