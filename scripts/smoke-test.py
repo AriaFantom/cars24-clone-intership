@@ -95,7 +95,7 @@ def register(client, name):
 
 user_a, profile_a = register(alice, "alice")
 user_b, _ = register(bob, "bob")
-car, _ = alice.call("/api/cars", "POST", {"title": "Integration test car", "brand": "Tata", "model": "Nexon", "price": 700000, "location": "Test city", "category": "Cars24 owned", "specs": {"year": 2022, "km": 12000, "fuel": "Petrol", "transmission": "Manual"}}, expected=201)
+car, _ = alice.call("/api/cars", "POST", {"title": "Integration test car", "brand": "Tata", "model": "Nexon", "price": 700000, "location": "Test city", "category": "Cars24 owned", "bodyType": "SUV", "isOffRoad": False, "pricingSettings": {"enabled": False}, "specs": {"year": 2022, "km": 12000, "fuel": "Petrol", "transmission": "Manual"}}, expected=201)
 assert car["category"] == "Direct seller" and "sellerId" not in car
 listed, _ = anonymous.call("/api/cars")
 listed_car = next(row for row in listed if row["id"] == car["id"])
@@ -104,6 +104,13 @@ detail, _ = anonymous.call(f'/api/cars/{car["id"]}/maintenance-estimate')
 assert detail["summary"] == listed_car["maintenance"]
 assert detail["annualTotal"] == detail["annualService"] + detail["annualWearAndRepairReserve"]
 assert detail["sources"] and detail["researchedAt"]
+regions, _ = anonymous.call("/api/pricing/regions")
+assert len(regions["regions"]) == 49 and len([row for row in regions["regions"] if not row["isCity"]]) == 36
+assert any(row["id"] == "city-shimla" for row in regions["regions"])
+regional, _ = anonymous.call(f'/api/cars/{car["id"]}/recommended-price?regionId=city-shimla')
+assert regional["recommendedPrice"] > regional["basePrice"] and regional["effectivePrice"] == regional["basePrice"]
+assert regional["bodyType"] == "SUV" and regional["sellerMinimumPrice"] is None
+anonymous.call(f'/api/cars/{car["id"]}/recommended-price?regionId=invalid', expected=400)
 anonymous.call("/api/cars/not-an-id/maintenance-estimate", expected=400)
 anonymous.call("/api/cars/507f1f77bcf86cd799439011/maintenance-estimate", expected=404)
 mine, _ = alice.call("/api/cars/mine")
@@ -111,8 +118,10 @@ assert car["id"] in [row["id"] for row in mine]
 other, _ = bob.call("/api/cars/mine")
 assert car["id"] not in [row["id"] for row in other]
 when = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat().replace("+00:00", "Z")
-booking, _ = alice.call("/api/bookings", "POST", {"userId": user_b["id"], "carId": car["id"], "name": "Test", "phone": "+919876543210", "email": profile_a["email"], "address": "Test address", "preferredAtUtc": when, "paymentMethod": "Discuss with seller"}, expected=201)
+alice_quote, _ = alice.call(f'/api/cars/{car["id"]}/pricing-quote', "POST", {"regionId": "delhi", "regionConfirmed": True})
+booking, _ = alice.call("/api/bookings", "POST", {"userId": user_b["id"], "carId": car["id"], "name": "Test", "phone": "+919876543210", "email": profile_a["email"], "address": "Test address", "preferredAtUtc": when, "paymentMethod": "Discuss with seller", "quoteToken": alice_quote["token"]}, expected=201)
 assert booking["userId"] == user_a["id"]
+assert booking["pricingRegionId"] == "delhi" and booking["quotedAskingPrice"] == 700000
 appointment, _ = alice.call("/api/appointments", "POST", {"userId": user_b["id"], "carId": car["id"], "scheduledAtUtc": when, "location": "Test city", "appointmentType": "Test drive"}, expected=201)
 assert appointment["userId"] == user_a["id"]
 alice.call(f'/api/bookings/{booking["id"]}')
@@ -125,13 +134,22 @@ print("PASS: signup, private sessions, listings, bookings, appointments, ownersh
 anonymous.call("/api/notifications", expected=401)
 prefs, _ = bob.call("/api/notifications/preferences")
 assert prefs["isDefault"] and prefs["preferences"]["inApp"]["message"]
-bob.call(f'/api/marketplace/saved-cars/{car["id"]}', "POST", expected=204)
+preview, _ = alice.call("/api/pricing/preview", "POST", {"basePrice": 700000, "brand": "Tata", "model": "Nexon", "location": "Shimla", "bodyType": "SUV", "isOffRoad": False, "regionId": "city-shimla", "automationEnabled": True, "minimumPrice": 600000, "maximumPrice": 800000})
+assert preview["recommendedPrice"] > 700000 and preview["effectivePrice"] == preview["recommendedPrice"]
+stale_quote, _ = bob.call(f'/api/cars/{car["id"]}/pricing-quote', "POST", {"regionId": "city-shimla", "regionConfirmed": True})
+settings, _ = alice.call(f'/api/marketplace/cars/{car["id"]}/pricing-settings', "POST", {"enabled": True, "minimumPrice": 600000, "maximumPrice": 800000})
+assert settings["pricingSettings"]["enabled"]
+bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000, "quoteToken": stale_quote["token"]}, expected=409)
+bob.call(f'/api/marketplace/saved-cars/{car["id"]}', "POST", {"regionId": "city-shimla"}, expected=204)
 alice.call(f'/api/marketplace/cars/{car["id"]}/price', "POST", {"price": 690000})
 saved, _ = bob.call("/api/marketplace/saved-cars")
 assert car["id"] in saved
 bob.call(f'/api/marketplace/cars/{car["id"]}/price', "POST", {"price": 680000}, expected=404)
-offer, _ = bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000})
-bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000}, expected=409)
+bob_quote, _ = bob.call(f'/api/cars/{car["id"]}/pricing-quote', "POST", {"regionId": "city-shimla", "regionConfirmed": True})
+bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000, "quoteToken": "x" + bob_quote["token"][1:]}, expected=409)
+offer, _ = bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000, "quoteToken": bob_quote["token"]})
+assert offer["pricingRegionId"] == "city-shimla" and offer["quotedAskingPrice"] == bob_quote["estimate"]["effectivePrice"]
+bob.call("/api/marketplace/offers", "POST", {"carId": car["id"], "amount": 650000, "quoteToken": bob_quote["token"]}, expected=409)
 bob.call(f'/api/marketplace/offers/{offer["id"]}/accept', "POST", expected=404)
 accepted, _ = alice.call(f'/api/marketplace/offers/{offer["id"]}/accept', "POST")
 assert accepted["status"] == "Accepted"

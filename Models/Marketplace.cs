@@ -21,6 +21,9 @@ public sealed class Offer
     public string BuyerId { get; set; } = "";
     public string SellerId { get; set; } = "";
     public long Amount { get; set; }
+    public long? QuotedAskingPrice { get; set; }
+    public string? PricingRegionId { get; set; }
+    public DateTime? QuoteExpiresAtUtc { get; set; }
     public string Status { get; set; } = "Pending";
     public int Version { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
@@ -36,6 +39,10 @@ public sealed class SavedCar
     public string UserId { get; set; } = "";
     public string CarId { get; set; } = "";
     public DateTime SavedAtUtc { get; set; } = DateTime.UtcNow;
+    public string? PricingRegionId { get; set; }
+    public long? LastEffectivePrice { get; set; }
+    public string? LastRulesVersion { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public List<PendingNotice> PendingNotices { get; set; } = [];
 }
 
 public sealed class Conversation

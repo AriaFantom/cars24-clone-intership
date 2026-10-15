@@ -58,6 +58,7 @@ docker-compose.override.yml
 *.log
 logs/
 *.pid
+data/
 
 # Generated documentation and API artifacts
 wwwroot/lib/

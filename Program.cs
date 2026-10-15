@@ -38,10 +38,26 @@ builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<BookingService>();
 builder.Services.AddSingleton<AppointmentService>();
 builder.Services.AddSingleton<MarketplaceStore>();
+builder.Services.AddSingleton<FuelPriceService>();
+builder.Services.AddSingleton<RegionalPricingService>();
+builder.Services.AddSingleton<PricingQuoteService>();
+builder.Services.AddSingleton<SavedPriceService>();
+builder.Services.AddHttpClient("fuel-prices", client =>
+{
+    client.BaseAddress = new Uri("https://api.apimitra.in/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+});
+builder.Services.AddHttpClient("geolite-update", client =>
+{
+    client.BaseAddress = new Uri("https://download.maxmind.com/");
+    client.Timeout = TimeSpan.FromMinutes(2);
+});
 builder.Services.AddHttpClient("fcm", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<FcmSender>();
 builder.Services.AddSingleton<AttachmentScanner>();
 builder.Services.AddHostedService<NotificationPipeline>();
+builder.Services.AddHostedService<RegionalPriceRefreshWorker>();
+builder.Services.AddHostedService<GeoLiteUpdateWorker>();
 
 var app = builder.Build();
 

@@ -25,6 +25,8 @@ public sealed class MarketplaceStore(IMongoDatabase database)
         await SavedCars.Indexes.CreateOneAsync(new CreateIndexModel<SavedCar>(
             Builders<SavedCar>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.CarId),
             new CreateIndexOptions { Unique = true }), cancellationToken: ct);
+        await SavedCars.Indexes.CreateOneAsync(new CreateIndexModel<SavedCar>(
+            Builders<SavedCar>.IndexKeys.Ascending(x => x.CarId)), cancellationToken: ct);
         await Offers.Indexes.CreateOneAsync(new CreateIndexModel<Offer>(
             Builders<Offer>.IndexKeys.Ascending(x => x.CarId).Ascending(x => x.BuyerId),
             new CreateIndexOptions { Unique = true }), cancellationToken: ct);

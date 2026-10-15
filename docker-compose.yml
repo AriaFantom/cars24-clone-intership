@@ -24,6 +24,11 @@ services:
       - MongoSettings__ConnectionString=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
       - MongoSettings__DatabaseName=cars24_dev
       - Attachments__ClamAvHost=clamav
+      - Pricing__GeoLiteDatabasePath=/data/geolite/GeoLite2-City.mmdb
+      - Pricing__GeoLiteAccountId=${GEOLITE_ACCOUNT_ID:-}
+      - Pricing__GeoLiteLicenseKey=${GEOLITE_LICENSE_KEY:-}
+    volumes:
+      - geolite_data:/data/geolite
     depends_on:
       - mongodb
       - clamav
@@ -39,3 +44,4 @@ services:
 volumes:
   mongodb_data:
   clamav_data:
+  geolite_data:

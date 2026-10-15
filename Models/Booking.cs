@@ -18,5 +18,8 @@ public sealed class Booking
     public string PaymentMethod { get; set; } = string.Empty;
     public bool LoanRequired { get; set; }
     public long? DownPayment { get; set; }
+    public long? QuotedAskingPrice { get; set; }
+    public string? PricingRegionId { get; set; }
+    public DateTime? QuoteExpiresAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

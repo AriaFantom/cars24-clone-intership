@@ -16,8 +16,11 @@ To run the API, MongoDB, and scanner in Docker, use `docker compose up --build` 
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/cars`, `GET /api/cars/summaries`, `GET /api/cars/{id}` | Browse cars with an optional maintenance summary |
+| `GET /api/cars`, `GET /api/cars/summaries`, `GET /api/cars/{id}` | Browse cars with maintenance and regional price summaries; accepts `regionId` |
 | `GET /api/cars/{id}/maintenance-estimate` | Public maintenance budget, assumptions, insights, and sources |
+| `GET /api/pricing/regions`, `GET /api/pricing/context` | Supported Indian regions and selected/IP-derived context |
+| `GET /api/cars/{id}/recommended-price`, `POST /api/cars/{id}/pricing-quote` | Regional explanation and 24-hour signed buyer quote |
+| `POST /api/pricing/preview`, `POST /api/marketplace/cars/{id}/pricing-settings` | Seller recommendation preview and opt-in controls |
 | `POST /api/cars` | Add a car |
 | `POST /api/users/signup`, `POST /api/users/login`, `GET /api/users/{id}` | User accounts |
 | `POST /api/bookings`, `GET /api/bookings/{id}`, `GET /api/bookings/user/{userId}` | Bookings |
@@ -33,6 +36,14 @@ Create a user and a car first, then use their returned MongoDB IDs to create a b
 Maintenance estimates are computed from the versioned [catalog](Maintenance/catalog.v1.json), never stored in MongoDB. The catalog records sourced service schedules and wear-cost references for six starter models. Its wear/repair reserve is an explicit budgeting assumption, and brand fallback uses a small researched model sample rather than claiming a manufacturer brand average. Listing year provides approximate age; no maintenance history is assumed. Review and update the catalog's research date, sources and planning ranges before production use.
 
 Run `dotnet run --project tests/MaintenanceChecks.csproj` for calculation and threshold checks. Run `python scripts/smoke-test.py http://localhost:5036` against a development API configured with an isolated test database for API, CORS and booking checks.
+
+## Regional pricing data and rules
+
+Regional recommendations are computed from the seller's unchanged base price using the versioned [pricing rules](Pricing/rules.v1.json). The current rules apply a 3% monsoon adjustment and a 5% configured hill-market adjustment only to SUVs and off-road vehicles, compound them once, cap the result at 10%, and round to the nearest ₹1,000. They are platform planning assumptions rather than measured demand or guaranteed sale values. Fuel observations from [API Mitra](https://docs.apimitra.in/fuel/overview/) are cached daily, shown with their timestamp, omitted from current-market explanations after 48 hours, and never alter the recommendation.
+
+IP detection is optional. Create a MaxMind account and license key, set `Pricing__GeoLiteAccountId`, `Pricing__GeoLiteLicenseKey`, and `Pricing__GeoLiteDatabasePath`, or use `GEOLITE_ACCOUNT_ID` and `GEOLITE_LICENSE_KEY` with Compose. The backend downloads the GeoLite2 City MMDB over authenticated HTTPS and refreshes it weekly; credentials stay server-side. Databases older than 35 days, private/loopback addresses, non-Indian results, and lookup failures are ignored. GeoLite locations are approximate and must be confirmed by a buyer when IP-derived. Attribution: this product includes GeoLite2 data created by MaxMind, available from [MaxMind](https://www.maxmind.com).
+
+Automatic asking prices remain disabled until a seller enables them and confirms a minimum and maximum. A seller base-price, limit, classification, or automation change increments the listing version and invalidates older signed quotes. Scheduled daily recalculation at 06:00 Asia/Kolkata does not change the base price and does not invalidate an already issued quote. Saved-car alerts compare prices in the region recorded when the car was saved.
 
 ## Push and file security
 

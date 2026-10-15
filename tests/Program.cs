@@ -1,6 +1,9 @@
 using backend.Models;
 using backend.Services;
 using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 
 var catalog = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Maintenance/catalog.v1.json"));
 var clock = new FixedClock(new DateTimeOffset(2026, 9, 25, 0, 0, 0, TimeSpan.Zero));
@@ -54,9 +57,92 @@ Check(QuietHours.NextAllowedUtc(new DateTime(2026, 11, 1, 4, 30, 0, DateTimeKind
 Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n/Encrypt")) is null, "encrypted PDF rejected");
 Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj")) == "application/pdf", "PDF signature");
 Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("fake.jpg")) is null, "spoofed image rejected");
+
+var rules = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Pricing/rules.v1.json"));
+var pricingClock = new FixedClock(new DateTimeOffset(2026, 7, 15, 0, 30, 0, TimeSpan.Zero));
+var fuel = new FuelPriceService(new FakeHttpClientFactory(), pricingClock, NullLogger<FuelPriceService>.Instance);
+var regional = new RegionalPricingService(rules, pricingClock, fuel, new ConfigurationBuilder().Build());
+var suv = new Car { Id = "507f1f77bcf86cd799439011", Brand = "Mahindra", Model = "Thar", Price = 1_000_000,
+    Location = "Shimla, Himachal Pradesh", Specs = new CarSpecs() };
+var hillMonsoon = regional.Resolve("city-shimla", null, suv.Location);
+var regionalEstimate = await regional.EstimateAsync(suv, hillMonsoon, CancellationToken.None);
+Check(regionalEstimate.Multiplier == 1.0815m, "monsoon and hill adjustments compound once");
+Check(regionalEstimate.RecommendedPrice == 1_082_000, "recommended price rounds to nearest thousand");
+Check(regionalEstimate.EffectivePrice == suv.Price, "automation disabled retains base asking price");
+var noRegion = await regional.EstimateAsync(suv, regional.Resolve(null, null, "Unknown place"), CancellationToken.None);
+Check(noRegion.RecommendedPrice == suv.Price && noRegion.Adjustments.Count == 0,
+    "missing region falls back to the unadjusted base price");
+suv.PricingSettings = new AutomaticPricingSettings { Enabled = true, MinimumPrice = 900_000, MaximumPrice = 1_050_000 };
+regionalEstimate = await regional.EstimateAsync(suv, hillMonsoon, CancellationToken.None);
+Check(regionalEstimate.RecommendedPrice == 1_082_000 && regionalEstimate.EffectivePrice == 1_050_000 && regionalEstimate.ConstrainedBySellerLimits,
+    "seller maximum constrains automated price without hiding recommendation");
+var hatchback = new Car { Brand = "Renault", Model = "Kwid", Price = 500_000, Location = "Mumbai", Specs = new CarSpecs() };
+var neutral = await regional.EstimateAsync(hatchback, regional.Resolve("maharashtra", null, hatchback.Location), CancellationToken.None);
+Check(neutral.RecommendedPrice == hatchback.Price && neutral.Adjustments.Count == 0, "hatchback remains neutral");
+Check(regional.Regions.Count(x => !x.IsCity) == 36 && regional.Regions.Count == 49 &&
+    regional.IsValidRegion("ladakh") && regional.IsValidRegion("city-gangtok"),
+    "all states and union territories plus city overrides are exposed");
+var octoberClock = new FixedClock(new DateTimeOffset(2026, 10, 1, 0, 30, 0, TimeSpan.Zero));
+var octoberPricing = new RegionalPricingService(rules, octoberClock,
+    new FuelPriceService(new FakeHttpClientFactory(), octoberClock, NullLogger<FuelPriceService>.Instance),
+    new ConfigurationBuilder().Build());
+var octoberSuv = new Car { Brand = "Tata", Model = "Nexon", Price = 1_000_000, Specs = new CarSpecs() };
+var tamilNadu = await octoberPricing.EstimateAsync(octoberSuv,
+    octoberPricing.Resolve("tamil-nadu", null, null), CancellationToken.None);
+var ladakh = await regional.EstimateAsync(octoberSuv,
+    regional.Resolve("ladakh", null, null), CancellationToken.None);
+Check(tamilNadu.RecommendedPrice == 1_030_000, "Tamil Nadu monsoon starts in October");
+Check(ladakh.RecommendedPrice == 1_000_000, "Ladakh has no monsoon uplift");
+var hillOnly = await octoberPricing.EstimateAsync(octoberSuv,
+    octoberPricing.Resolve("city-shimla", null, null), CancellationToken.None);
+Check(hillOnly.RecommendedPrice == 1_050_000, "hill uplift applies outside the configured monsoon");
+var quoteClock = new MutableClock(new DateTimeOffset(2026, 7, 15, 0, 30, 0, TimeSpan.Zero));
+var quoteRegional = new RegionalPricingService(rules, quoteClock,
+    new FuelPriceService(new FakeHttpClientFactory(), quoteClock, NullLogger<FuelPriceService>.Instance),
+    new ConfigurationBuilder().Build());
+var quoteCar = new Car { Id = "507f1f77bcf86cd799439012", Brand = "Tata", Model = "Nexon",
+    Price = 800_000, Version = 4, Specs = new CarSpecs() };
+var quoteEstimate = await quoteRegional.EstimateAsync(quoteCar,
+    quoteRegional.Resolve("maharashtra", null, null), CancellationToken.None);
+var quoteService = new PricingQuoteService(new EphemeralDataProtectionProvider(), quoteClock, quoteRegional);
+var issuedQuote = quoteService.Create(quoteCar, "buyer", quoteEstimate);
+Check(quoteService.Validate(issuedQuote.Token, quoteCar, "buyer").EffectivePrice == quoteEstimate.EffectivePrice,
+    "signed quote preserves the effective price snapshot");
+quoteCar.Version++;
+CheckThrows(() => quoteService.Validate(issuedQuote.Token, quoteCar, "buyer"), "seller edit invalidates quote");
+quoteCar.Version--;
+quoteClock.Advance(TimeSpan.FromHours(25));
+CheckThrows(() => quoteService.Validate(issuedQuote.Token, quoteCar, "buyer"), "quote expires after 24 hours");
 Console.WriteLine($"Passed {checkedCount} calculation, timing, and file checks.");
+
+void CheckThrows(Action action, string name)
+{
+    try { action(); }
+    catch (InvalidOperationException) { Check(true, name); return; }
+    Check(false, name);
+}
 
 sealed class FixedClock(DateTimeOffset now) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => now;
+}
+
+sealed class MutableClock(DateTimeOffset now) : TimeProvider
+{
+    private DateTimeOffset _now = now;
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(TimeSpan amount) => _now += amount;
+}
+
+sealed class FakeHttpClientFactory : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name) => new(new FakeHandler()) { BaseAddress = new Uri("https://example.test/") };
+}
+sealed class FakeHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"price\":{\"petrol\":{\"price\":100},\"diesel\":{\"price\":90}},\"fetched_at\":\"2026-07-15T00:00:00Z\"}")
+        });
 }

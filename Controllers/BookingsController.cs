@@ -11,7 +11,8 @@ namespace backend.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/bookings")]
-public sealed class BookingsController(BookingService bookings, UserService users, CarService cars) : ControllerBase
+public sealed class BookingsController(BookingService bookings, UserService users, CarService cars,
+    PricingQuoteService quotes) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateBookingRequest request, CancellationToken cancellationToken)
@@ -22,15 +23,21 @@ public sealed class BookingsController(BookingService bookings, UserService user
             return BadRequest("preferredAtUtc must be a future UTC date.");
         if (await users.GetByIdAsync(request.UserId, cancellationToken) is null)
             return NotFound(new { message = "User not found." });
-        if (await cars.GetByIdAsync(request.CarId, cancellationToken) is null)
+        var car = await cars.GetByIdAsync(request.CarId, cancellationToken);
+        if (car is null)
             return NotFound(new { message = "Car not found." });
+        PricingQuotePayload quote;
+        try { quote = quotes.Validate(request.QuoteToken, car, User.UserId()); }
+        catch (InvalidOperationException error) { return Conflict(new { message = error.Message }); }
 
         var booking = new Booking
         {
             UserId = request.UserId, CarId = request.CarId, Name = request.Name.Trim(),
             Phone = request.Phone.Trim(), Email = request.Email.Trim(), Address = request.Address.Trim(),
             PreferredAtUtc = request.PreferredAtUtc, PaymentMethod = request.PaymentMethod.Trim(),
-            LoanRequired = request.LoanRequired, DownPayment = request.DownPayment
+            LoanRequired = request.LoanRequired, DownPayment = request.DownPayment,
+            QuotedAskingPrice = quote.EffectivePrice, PricingRegionId = quote.RegionId,
+            QuoteExpiresAtUtc = quote.ExpiresAtUtc
         };
         await bookings.CreateAsync(booking, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = booking.Id }, booking);
@@ -69,4 +76,5 @@ public sealed class CreateBookingRequest
     [Required, StringLength(80)] public string PaymentMethod { get; set; } = string.Empty;
     public bool LoanRequired { get; set; }
     [Range(0, long.MaxValue)] public long? DownPayment { get; set; }
+    [Required] public string QuoteToken { get; set; } = string.Empty;
 }
