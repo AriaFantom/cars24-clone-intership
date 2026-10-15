@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { api, ApiError, errorMessage, type User } from "@/lib/api";
+import { api, ApiError, errorMessage, type PricingRegion, type RegionalPrice, type User } from "@/lib/api";
 import { AccountPanel } from "./account-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import { RegionalPricePanel } from "./regional-price-panel";
 
 export function ListingForm() {
   const [user, setUser] = useState<User | null>(null);
@@ -14,6 +15,11 @@ export function ListingForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(false);
+  const [automaticPricing, setAutomaticPricing] = useState(false);
+  const [regions, setRegions] = useState<PricingRegion[]>([]);
+  const [previewRegion, setPreviewRegion] = useState("");
+  const [preview, setPreview] = useState<RegionalPrice | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     let active = true;
     api<User>("/api/users/me")
@@ -31,12 +37,33 @@ export function ListingForm() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    api<{ regions: PricingRegion[] }>("/api/pricing/regions").then((result) => setRegions(result.regions)).catch(() => {});
+  }, []);
+  async function previewPrice() {
+    if (!formRef.current) return;
+    const values = Object.fromEntries(new FormData(formRef.current));
+    const price = Number(values.price);
+    if (price < 1) { setError("Enter a base price before previewing."); return; }
+    setBusy(true); setError("");
+    try {
+      setPreview(await api<RegionalPrice>("/api/pricing/preview", { method: "POST", body: JSON.stringify({
+        basePrice: price, brand: values.brand ?? "", model: values.model ?? "", location: values.location ?? "",
+        bodyType: values.bodyType ?? "", isOffRoad: values.isOffRoad === "on", regionId: previewRegion || null,
+        automationEnabled: automaticPricing,
+        minimumPrice: automaticPricing ? Number(values.minimumPrice) || Math.round(price * .9) : null,
+        maximumPrice: automaticPricing ? Number(values.maximumPrice) || Math.round(price * 1.1) : null,
+      }) }));
+    } catch (error) { setError(errorMessage(error)); }
+    finally { setBusy(false); }
+  }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
     setError("");
     try {
+      const price = Number(values.price);
       await api("/api/cars", {
         method: "POST",
         body: JSON.stringify({
@@ -44,8 +71,15 @@ export function ListingForm() {
           brand: values.brand,
           model: values.model,
           variant: values.variant,
-          price: Number(values.price),
+          price,
           location: values.location,
+          bodyType: values.bodyType,
+          isOffRoad: values.isOffRoad === "on",
+          pricingSettings: automaticPricing ? {
+            enabled: true,
+            minimumPrice: Number(values.minimumPrice) || Math.round(price * .9),
+            maximumPrice: Number(values.maximumPrice) || Math.round(price * 1.1),
+          } : { enabled: false },
           specs: {
             year: Number(values.year),
             km: Number(values.km),
@@ -94,7 +128,7 @@ export function ListingForm() {
             </Button>
           </div>
         ) : (
-          <form onSubmit={submit} className="mt-4 space-y-3">
+          <form ref={formRef} onSubmit={submit} className="mt-4 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <label className="text-sm font-medium">
                 Brand
@@ -108,6 +142,17 @@ export function ListingForm() {
               <label className="text-sm font-medium">
                 Model
                 <Input name="model" required maxLength={80} placeholder="i20" />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-sm font-medium">Body type
+                <select name="bodyType" className="mt-1 h-10 w-full rounded-md border bg-background px-2">
+                  <option value="">Infer when known</option><option>Hatchback</option><option>Sedan</option>
+                  <option>SUV</option><option>MUV</option><option>Coupe</option><option>Other</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium">
+                <input name="isOffRoad" type="checkbox" /> Off-road vehicle
               </label>
             </div>
             <label className="block text-sm font-medium">
@@ -186,6 +231,26 @@ export function ListingForm() {
               City / locality
               <Input name="location" required maxLength={200} />
             </label>
+            <fieldset className="space-y-3 rounded-lg border p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={automaticPricing} onChange={(event) => setAutomaticPricing(event.target.checked)} />
+                Enable automatic regional pricing
+              </label>
+              <p className="text-xs text-muted-foreground">Recommended prices use platform seasonal assumptions. Your base price remains unchanged.</p>
+              {automaticPricing && <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm">Minimum price (₹)<Input name="minimumPrice" type="number" min={1} max={1000000000} placeholder="90% of base" /></label>
+                <label className="text-sm">Maximum price (₹)<Input name="maximumPrice" type="number" min={1} max={1000000000} placeholder="110% of base" /></label>
+              </div>}
+              <label className="block text-sm">Preview region
+                <select value={previewRegion} onChange={(event) => { setPreviewRegion(event.target.value); setPreview(null); }}
+                  className="mt-1 h-10 w-full rounded-md border bg-background px-2">
+                  <option value="">Use listing location</option>
+                  {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
+                </select>
+              </label>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void previewPrice()}>Preview recommended price</Button>
+              <RegionalPricePanel pricing={preview} />
+            </fieldset>
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}

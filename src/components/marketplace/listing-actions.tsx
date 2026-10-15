@@ -3,11 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, errorMessage, type Car } from "@/lib/api";
+import { api, errorMessage, type Car, type PricingQuote } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function ListingActions({ car }: { car: Car }) {
+export function ListingActions({ car, regionId, regionConfirmed }: {
+  car: Car; regionId: string; regionConfirmed: boolean;
+}) {
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [open, setOpen] = useState(false);
@@ -16,7 +18,13 @@ export function ListingActions({ car }: { car: Car }) {
   async function offer() {
     setBusy(true);
     try {
-      await api("/api/marketplace/offers", { method: "POST", body: JSON.stringify({ carId: car.id, amount: Number(amount) }) });
+      if (!regionId || !regionConfirmed) throw new Error("Confirm your pricing region before making an offer.");
+      const quote = await api<PricingQuote>(`/api/cars/${car.id}/pricing-quote`, {
+        method: "POST", body: JSON.stringify({ regionId, regionConfirmed: true }),
+      });
+      await api("/api/marketplace/offers", { method: "POST", body: JSON.stringify({
+        carId: car.id, amount: Number(amount), quoteToken: quote.token,
+      }) });
       setStatus("Your private offer was sent. Acceptance is an agreement to discuss the price, not a reservation.");
       setOpen(false);
     } catch (error) { setStatus(errorMessage(error)); }

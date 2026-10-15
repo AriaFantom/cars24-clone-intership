@@ -10,10 +10,12 @@ import {
 } from "@/lib/api";
 import { formatRupees } from "@/lib/demo-cars";
 import { NotificationSettings } from "./notification-settings";
+import { RegionalPricePanel } from "./regional-price-panel";
 
 type ConversationRow = { conversation: Conversation; unread: number };
 
 export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) {
+  const [sellerCars, setSellerCars] = useState(myCars);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [sellerAppointments, setSellerAppointments] = useState<Appointment[]>([]);
   const [conversations, setConversations] = useState<ConversationRow[]>([]);
@@ -25,6 +27,14 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
   const [attachments, setAttachments] = useState<File[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [revision, setRevision] = useState<Record<string, string>>({});
+  const [pricingDrafts, setPricingDrafts] = useState<Record<string, { enabled: boolean; minimum: string; maximum: string; bodyType: string; isOffRoad: boolean }>>(
+    Object.fromEntries(myCars.map((car) => [car.id, {
+      enabled: car.pricingSettings?.enabled ?? false,
+      minimum: String(car.pricingSettings?.minimumPrice ?? Math.round(car.price * .9)),
+      maximum: String(car.pricingSettings?.maximumPrice ?? Math.round(car.price * 1.1)),
+      bodyType: car.bodyType ?? "",
+      isOffRoad: car.isOffRoad ?? false,
+    }])));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const refresh = useCallback(async () => {
@@ -68,8 +78,28 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
     if (amount < 1) return;
     setBusy(true);
     try {
-      await api(`/api/marketplace/cars/${carId}/price`, { method: "POST", body: JSON.stringify({ price: amount }) });
+      await api<Car>(`/api/marketplace/cars/${carId}/price`, { method: "POST", body: JSON.stringify({ price: amount }) });
+      const changed = await api<Car>(`/api/cars/${carId}`);
+      setSellerCars((cars) => cars.map((car) => car.id === carId ? changed : car));
       setStatus("Listing price updated."); await refresh();
+    } catch (error) { setStatus(errorMessage(error)); }
+    finally { setBusy(false); }
+  }
+  async function updatePricingSettings(carId: string) {
+    const draft = pricingDrafts[carId];
+    if (!draft) return;
+    setBusy(true);
+    try {
+      await api<Car>(`/api/marketplace/cars/${carId}/pricing-settings`, {
+        method: "POST", body: JSON.stringify({ enabled: draft.enabled,
+          minimumPrice: draft.enabled ? Number(draft.minimum) : null,
+          maximumPrice: draft.enabled ? Number(draft.maximum) : null,
+          bodyType: draft.bodyType, isOffRoad: draft.isOffRoad }),
+      });
+      const changed = await api<Car>(`/api/cars/${carId}`);
+      setSellerCars((cars) => cars.map((car) => car.id === carId ? changed : car));
+      setStatus(draft.enabled ? "Automatic regional pricing enabled." : "Automatic regional pricing paused.");
+      await refresh();
     } catch (error) { setStatus(errorMessage(error)); }
     finally { setBusy(false); }
   }
@@ -144,12 +174,41 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
       </section>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Edit your listing prices</h2>
-        {myCars.map((car) => <div key={car.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
-          <span className="min-w-36 flex-1">{car.title} · {formatRupees(car.price)}</span>
-          <Input className="w-36" type="number" min="1" aria-label={`New price for ${car.title}`} placeholder="New price"
-            value={prices[car.id] ?? ""} onChange={(event) => setPrices({ ...prices, [car.id]: event.target.value })} />
-          <Button size="sm" disabled={busy || Number(prices[car.id]) < 1} onClick={() => void updatePrice(car.id)}>Update price</Button>
-        </div>)}
+        {sellerCars.map((car) => {
+          const draft = pricingDrafts[car.id] ?? { enabled: false, minimum: String(Math.round(car.price * .9)), maximum: String(Math.round(car.price * 1.1)), bodyType: car.bodyType ?? "", isOffRoad: car.isOffRoad ?? false };
+          return <div key={car.id} className="space-y-3 rounded-lg border p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="min-w-36 flex-1">{car.title} · base {formatRupees(car.price)}</span>
+              <Input className="w-36" type="number" min="1" aria-label={`New price for ${car.title}`} placeholder="New base price"
+                value={prices[car.id] ?? ""} onChange={(event) => setPrices({ ...prices, [car.id]: event.target.value })} />
+              <Button size="sm" disabled={busy || Number(prices[car.id]) < 1} onClick={() => void updatePrice(car.id)}>Update base price</Button>
+            </div>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={draft.enabled}
+              onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, enabled: event.target.checked } })} />
+              Automatically use regional recommended prices</label>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs">Vehicle body type
+                <select className="mt-1 block h-10 rounded-md border bg-background px-2" value={draft.bodyType}
+                  onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, bodyType: event.target.value } })}>
+                  <option value="">Infer when known</option><option>Hatchback</option><option>Sedan</option><option>SUV</option>
+                  <option>MUV</option><option>Coupe</option><option>Other</option>
+                </select>
+              </label>
+              <label className="flex h-10 items-center gap-2 text-xs"><input type="checkbox" checked={draft.isOffRoad}
+                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, isOffRoad: event.target.checked } })} /> Off-road vehicle</label>
+            </div>
+            {draft.enabled && <div className="flex flex-wrap gap-2">
+              <Input className="w-40" type="number" min="1" aria-label={`Minimum automatic price for ${car.title}`} value={draft.minimum}
+                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, minimum: event.target.value } })} />
+              <Input className="w-40" type="number" min="1" aria-label={`Maximum automatic price for ${car.title}`} value={draft.maximum}
+                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, maximum: event.target.value } })} />
+            </div>}
+            <RegionalPricePanel pricing={car.pricing} />
+            <Button size="sm" variant="outline" disabled={busy || draft.enabled &&
+              (Number(draft.minimum) < 1 || Number(draft.maximum) < Number(draft.minimum))}
+              onClick={() => void updatePricingSettings(car.id)}>Save pricing settings</Button>
+          </div>;
+        })}
       </section>
       <section id="messages" className="space-y-3">
         <h2 className="text-xl font-semibold">Messages</h2>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { api, ApiError, errorMessage, type Car } from "@/lib/api";
+import { api, ApiError, errorMessage, type Car, type PricingQuote } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,9 +10,13 @@ import { Card, CardContent } from "@/components/ui/card";
 export function BookingForm({
   car,
   onClose,
+  regionId,
+  regionConfirmed,
 }: {
   car: Car;
   onClose: () => void;
+  regionId: string;
+  regionConfirmed: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +35,10 @@ export function BookingForm({
     setError("");
     setSignIn(false);
     try {
+      if (!regionId || !regionConfirmed) throw new Error("Confirm your pricing region before continuing.");
+      const quote = kind === "booking" ? await api<PricingQuote>(`/api/cars/${car.id}/pricing-quote`, {
+        method: "POST", body: JSON.stringify({ regionId, regionConfirmed: true }),
+      }) : null;
       const body =
         kind === "booking"
           ? {
@@ -42,6 +50,7 @@ export function BookingForm({
               preferredAtUtc: when.toISOString(),
               paymentMethod: "Discuss with seller",
               loanRequired: false,
+              quoteToken: quote!.token,
             }
           : {
               carId: car.id,

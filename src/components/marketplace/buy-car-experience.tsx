@@ -18,11 +18,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ImagePlaceholder } from "@/components/landing/image-placeholder";
 import { formatRupees } from "@/lib/demo-cars";
-import { api, errorMessage, type Car, type User } from "@/lib/api";
+import { api, errorMessage, type Car, type PricingContext, type PricingRegion, type User } from "@/lib/api";
 import { BookingForm } from "./booking-form";
 import { MarketplaceNav } from "./marketplace-nav";
 import { MaintenancePanel } from "./maintenance-panel";
 import { ListingActions } from "./listing-actions";
+import { RegionalPricePanel } from "./regional-price-panel";
 
 const brands = [
   "Maruti Suzuki",
@@ -55,11 +56,15 @@ function CarCard({
   saved,
   onSave,
   onBook,
+  regionId,
+  regionConfirmed,
 }: {
   car: Car;
   saved: boolean;
   onSave: () => Promise<void>;
   onBook: () => void;
+  regionId: string;
+  regionConfirmed: boolean;
 }) {
   const [saveStatus, setSaveStatus] = useState("");
   return (
@@ -102,14 +107,17 @@ function CarCard({
           ))}
         </div>
         <div className="mt-auto border-t pt-3">
-          <strong className="text-xl">{formatRupees(car.price)}</strong>
+          <strong className="text-xl">{formatRupees(car.pricing?.effectivePrice ?? car.price)}</strong>
+          {car.pricing?.automationEnabled && car.pricing.effectivePrice !== car.price &&
+            <p className="text-xs text-muted-foreground">Base price {formatRupees(car.price)}</p>}
           <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
             <MapPin className="size-3.5" />
             {car.location}
           </p>
         </div>
         <MaintenancePanel car={car} />
-        <ListingActions car={car} />
+        <RegionalPricePanel pricing={car.pricing} />
+        <ListingActions car={car} regionId={regionId || car.pricing?.regionId || ""} regionConfirmed={regionConfirmed || car.pricing?.regionSource === "listing"} />
         {saveStatus && <p role="status" className="text-xs">{saveStatus}</p>}
         <Button onClick={onBook}>Book / test drive</Button>
       </CardContent>
@@ -126,6 +134,11 @@ export function BuyCarExperience() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [signedIn, setSignedIn] = useState(false);
+  const [regions, setRegions] = useState<PricingRegion[]>([]);
+  const [regionId, setRegionId] = useState("");
+  const [regionConfirmed, setRegionConfirmed] = useState(false);
+  const [regionReady, setRegionReady] = useState(false);
+  const [regionSource, setRegionSource] = useState("none");
 
   const [inventory, setInventory] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,7 +147,24 @@ export function BuyCarExperience() {
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
   useEffect(() => {
     let active = true;
-    api<Car[]>("/api/cars")
+    const stored = localStorage.getItem("cars24.pricingRegion") ?? "";
+    api<{ regions: PricingRegion[] }>("/api/pricing/regions").then(async (catalog) => {
+      const validStored = catalog.regions.some((region) => region.id === stored) ? stored : "";
+      if (stored && !validStored) localStorage.removeItem("cars24.pricingRegion");
+      const context = await api<PricingContext>(`/api/pricing/context${validStored ? `?regionId=${encodeURIComponent(validStored)}` : ""}`);
+      if (!active) return;
+      setRegions(catalog.regions); setRegionId(context.region.id ?? "");
+      setRegionSource(context.region.source);
+      setRegionConfirmed(Boolean(validStored) || !context.region.confirmationRequired);
+    }).catch((error) => { if (active) setError(errorMessage(error)); })
+      .finally(() => { if (active) setRegionReady(true); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!regionReady) return;
+    let active = true;
+    queueMicrotask(() => { if (active) setLoading(true); });
+    api<Car[]>(`/api/cars${regionId ? `?regionId=${encodeURIComponent(regionId)}` : ""}`)
       .then((data) => {
         if (active) {
           setInventory(data);
@@ -150,7 +180,7 @@ export function BuyCarExperience() {
     return () => {
       active = false;
     };
-  }, [refresh]);
+  }, [refresh, regionId, regionReady]);
   useEffect(() => {
     api<User>("/api/users/me").then(() => {
       setSignedIn(true);
@@ -167,12 +197,12 @@ export function BuyCarExperience() {
       return (
         matchesQuery &&
         (!brand || car.brand === brand) &&
-        (!maxPrice || car.price <= Number(maxPrice)) &&
+        (!maxPrice || (car.pricing?.effectivePrice ?? car.price) <= Number(maxPrice)) &&
         (!category || car.category === category)
       );
     });
     return sortLowFirst
-      ? [...filtered].sort((a, b) => a.price - b.price)
+      ? [...filtered].sort((a, b) => (a.pricing?.effectivePrice ?? a.price) - (b.pricing?.effectivePrice ?? b.price))
       : filtered;
   }, [inventory, brand, category, maxPrice, query, sortLowFirst]);
 
@@ -259,6 +289,27 @@ export function BuyCarExperience() {
           </Card>
         </aside>
         <div className="min-w-0 space-y-7">
+          <section className="rounded-2xl border bg-card p-4" aria-labelledby="pricing-location-heading">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="min-w-64 flex-1 text-sm font-medium" id="pricing-location-heading">
+                Pricing region
+                <select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={regionId}
+                  onChange={(event) => {
+                    const value = event.target.value; setRegionId(value); setRegionConfirmed(Boolean(value));
+                    setRegionSource("selected");
+                    if (value) localStorage.setItem("cars24.pricingRegion", value);
+                    else localStorage.removeItem("cars24.pricingRegion");
+                  }}>
+                  <option value="">Use each listing’s region</option>
+                  {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
+                </select>
+              </label>
+              {regionSource === "ip" && !regionConfirmed && <Button type="button" onClick={() => {
+                setRegionConfirmed(true); if (regionId) localStorage.setItem("cars24.pricingRegion", regionId);
+              }}>Confirm detected region</Button>}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Regional prices use transparent seasonal assumptions. IP location is approximate and always editable.</p>
+          </section>
           <div className="relative">
             <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -302,6 +353,8 @@ export function BuyCarExperience() {
             <BookingForm
               key={selectedCar.id}
               car={selectedCar}
+              regionId={regionId || selectedCar.pricing?.regionId || ""}
+              regionConfirmed={regionConfirmed || selectedCar.pricing?.regionSource === "listing"}
               onClose={() => setSelectedCar(null)}
             />
           )}
@@ -353,6 +406,8 @@ export function BuyCarExperience() {
                     <CarCard
                       key={car.id}
                       car={car}
+                      regionId={regionId}
+                      regionConfirmed={regionConfirmed}
                       onBook={() => {
                         setSelectedCar(car);
                         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -361,7 +416,9 @@ export function BuyCarExperience() {
                       onSave={async () => {
                         if (!signedIn) throw new Error("Please sign in to save cars and receive price alerts.");
                         const alreadySaved = savedIds.includes(car.id);
-                        await api(`/api/marketplace/saved-cars/${car.id}${alreadySaved ? "/remove" : ""}`, { method: "POST" });
+                        await api(`/api/marketplace/saved-cars/${car.id}${alreadySaved ? "/remove" : ""}`, {
+                          method: "POST", body: alreadySaved ? undefined : JSON.stringify({ regionId: regionId || car.pricing?.regionId }),
+                        });
                         setSavedIds((ids) => alreadySaved ? ids.filter((id) => id !== car.id) : [...ids, car.id]);
                       }}
                     />

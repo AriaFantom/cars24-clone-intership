@@ -78,6 +78,10 @@ export type Car = {
   model: string;
   variant: string;
   price: number;
+  bodyType?: string;
+  isOffRoad?: boolean | null;
+  pricingSettings?: { enabled: boolean; minimumPrice: number | null; maximumPrice: number | null };
+  pricing?: RegionalPrice | null;
   version?: number;
   location: string;
   category: string;
@@ -90,6 +94,34 @@ export type Car = {
     owner: string;
   };
 };
+export type RegionalPrice = {
+  status: string;
+  basePrice: number;
+  recommendedPrice: number;
+  effectivePrice: number;
+  automationEnabled: boolean;
+  constrainedBySellerLimits: boolean;
+  sellerMinimumPrice: number | null;
+  sellerMaximumPrice: number | null;
+  bodyType: string;
+  isOffRoad: boolean;
+  regionId: string | null;
+  regionName: string;
+  regionSource: string;
+  regionConfirmationRequired: boolean;
+  multiplier: number;
+  adjustments: { code: string; label: string; percent: number }[];
+  fuel: { petrolPrice: number | null; dieselPrice: number | null; sourceUpdatedAtUtc: string | null; stale: boolean; sourceName: string; sourceUrl: string } | null;
+  calculatedAtUtc: string;
+  rulesVersion: string;
+  methodology: string;
+};
+export type PricingRegion = { id: string; name: string; isCity: boolean; parentRegionId: string; hillMarket: boolean };
+export type PricingContext = {
+  region: { id: string | null; name: string; source: string; confirmationRequired: boolean; hillMarket: boolean };
+  attribution: string;
+};
+export type PricingQuote = { token: string; estimate: RegionalPrice; expiresAtUtc: string };
 export type MaintenanceSummary = {
   status: "available" | "unavailable";
   level: string;
@@ -119,6 +151,8 @@ export type Booking = {
   carId: string;
   preferredAtUtc: string;
   createdAtUtc: string;
+  quotedAskingPrice?: number | null;
+  pricingRegionId?: string | null;
 };
 export type Appointment = {
   id: string;
@@ -133,6 +167,8 @@ export type Offer = {
   buyerId: string;
   sellerId: string;
   amount: number;
+  quotedAskingPrice?: number | null;
+  pricingRegionId?: string | null;
   status: string;
   history: { amount: number; status: string; atUtc: string }[];
 };
