@@ -3,10 +3,7 @@
 import Link from "next/link";
 import {
   CarFront,
-  Globe2,
   MapPin,
-  MessageCircle,
-  Share2,
   ShieldCheck,
 } from "lucide-react";
 

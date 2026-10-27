@@ -83,6 +83,7 @@ export type Car = {
   pricingSettings?: { enabled: boolean; minimumPrice: number | null; maximumPrice: number | null };
   pricing?: RegionalPrice | null;
   version?: number;
+  publishedAtUtc?: string | null;
   location: string;
   category: string;
   maintenance?: MaintenanceSummary | null;
@@ -94,6 +95,36 @@ export type Car = {
     owner: string;
   };
 };
+export type CarSearchItem = {
+  car: Car;
+  score: number;
+  matchTier: string;
+  mismatches: string[];
+};
+export type CarSearchFacets = {
+  brands: string[];
+  models: string[];
+  fuels: string[];
+  transmissions: string[];
+  bodyTypes: string[];
+  owners: string[];
+  locations: string[];
+  categories: string[];
+};
+export type CarSearchResponse = {
+  results: CarSearchItem[];
+  similarCars: CarSearchItem[];
+  exactMatchTotal: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  sort: string;
+  filters: CarSearchFacets;
+  snapshotAtUtc: string;
+  rankingVersion: string;
+};
+export type CarSuggestion = { text: string; type: string; highlight: string };
+export type CarSuggestionsResponse = { suggestions: CarSuggestion[]; snapshotAtUtc: string };
 export type RegionalPrice = {
   status: string;
   basePrice: number;

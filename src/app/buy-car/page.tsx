@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BuyCarExperience } from "@/components/marketplace/buy-car-experience";
+import { SearchableBuyCarExperience } from "@/components/marketplace/searchable-buy-car-experience";
 
 export const metadata: Metadata = {
   title: "Buy Used Cars | Cars24",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function BuyCarPage() {
-  return <BuyCarExperience />;
+  return <SearchableBuyCarExperience />;
 }

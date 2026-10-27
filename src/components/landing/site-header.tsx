@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CarFront, ChevronDown, MapPin, Menu, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CarFront, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PredictiveCarSearch } from "@/components/marketplace/predictive-car-search";
 
 const navItems = [
   { label: "Buy used car", href: "/buy-car" },
@@ -15,6 +16,12 @@ const navItems = [
 
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const router = useRouter();
+  const findCars = (value: string) => {
+    setMenuOpen(false);
+    router.push(value ? `/buy-car?q=${encodeURIComponent(value)}` : "/buy-car");
+  };
 
   return (
     <header className="relative z-30 bg-primary text-primary-foreground">
@@ -29,17 +36,16 @@ export function SiteHeader() {
           </span>
           Cars24
         </Link>
-        <div className="relative ml-auto hidden w-full max-w-xl sm:block">
-          <Search
-            className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            aria-label="Search cars and services"
-            placeholder="Search cars and services"
-            className="h-10 rounded-full border-0 bg-background pl-9 text-foreground"
-          />
-        </div>
+        <PredictiveCarSearch
+          value={search}
+          onValueChange={setSearch}
+          onSubmit={findCars}
+          submitOnSelect
+          label="Search used cars"
+          placeholder="Search used cars"
+          className="ml-auto hidden w-full max-w-xl sm:block"
+          inputClassName="h-10 rounded-full border-0 bg-background text-foreground"
+        />
         <Button
           variant="secondary"
           size="icon"
@@ -72,14 +78,16 @@ export function SiteHeader() {
           aria-label="Mobile navigation"
           className="space-y-1 border-t border-primary-foreground/15 px-4 py-3 md:hidden"
         >
-          <div className="relative mb-3 sm:hidden">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Search cars and services"
-              placeholder="Search cars and services"
-              className="bg-background pl-9 text-foreground"
-            />
-          </div>
+          <PredictiveCarSearch
+            value={search}
+            onValueChange={setSearch}
+            onSubmit={findCars}
+            submitOnSelect
+            label="Search used cars"
+            placeholder="Search used cars"
+            className="mb-3 sm:hidden"
+            inputClassName="bg-background text-foreground"
+          />
           {navItems.map((item) => (
             <Link
               key={item.href}
