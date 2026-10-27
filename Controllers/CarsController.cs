@@ -11,7 +11,8 @@ namespace backend.Controllers;
 [ApiController]
 [Route("api/cars")]
 public sealed class CarsController(CarService cars, MaintenanceEstimateService maintenance,
-    RegionalPricingService pricing, ILogger<CarsController> logger) : ControllerBase
+    RegionalPricingService pricing, CarSearchService search, TimeProvider clock,
+    ILogger<CarsController> logger) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<Car>>> GetAll([FromQuery] string? regionId, CancellationToken cancellationToken)
@@ -37,6 +38,50 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
             car.Maintenance, car.Pricing
         });
         return Ok(result);
+    }
+
+    [HttpGet("search")]
+    public async Task<IActionResult> Search([FromQuery] CarSearchRequest request, CancellationToken cancellationToken)
+    {
+        if (request.RegionId is not null && !pricing.IsValidRegion(request.RegionId))
+            return BadRequest(new { message = "Invalid region ID." });
+        if (request.Query?.Length > 120)
+            return BadRequest(new { message = "Search must be 120 characters or fewer." });
+        var selections = new[] { request.Brand, request.Model, request.Fuel, request.Transmission,
+            request.BodyType, request.Owner, request.Location, request.Category };
+        if (selections.Any(group => group.Count > 50 || group.Any(value => value.Length > 100)))
+            return BadRequest(new { message = "Too many filter values or a filter value is too long." });
+        if (!new[] { "relevance", "newest", "price-asc", "price-desc" }.Contains(request.Sort, StringComparer.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Unsupported sort value." });
+        request.Sort = request.Sort.ToLowerInvariant();
+        if (InvalidRange(request.MinPrice, request.MaxPrice) || InvalidRange(request.MinYear, request.MaxYear) ||
+            InvalidRange(request.MinKm, request.MaxKm))
+            return BadRequest(new { message = "A minimum filter value cannot exceed its maximum." });
+        try
+        {
+            return Ok(await search.SearchAsync(request, HttpContext.Connection.RemoteIpAddress, cancellationToken));
+        }
+        catch (CarSearchValidationException error) { return BadRequest(new { message = error.Message }); }
+        catch (SearchSnapshotUnavailableException error)
+        {
+            logger.LogWarning(error, "Search request failed because the initial snapshot is unavailable");
+            return Problem(error.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    [HttpGet("suggestions")]
+    public async Task<IActionResult> Suggestions([FromQuery, StringLength(120)] string query,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2)
+            return Ok(new CarSuggestionsResponse([], DateTime.UtcNow));
+        try { return Ok(await search.SuggestionsAsync(query, cancellationToken)); }
+        catch (CarSearchValidationException error) { return BadRequest(new { message = error.Message }); }
+        catch (SearchSnapshotUnavailableException error)
+        {
+            logger.LogWarning(error, "Suggestion request failed because the initial snapshot is unavailable");
+            return Problem(error.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     [HttpGet("{id}")]
@@ -83,9 +128,10 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
             BodyType = request.BodyType.Trim(), IsOffRoad = request.IsOffRoad,
             PricingSettings = CreatePricingSettings(request.Price, request.PricingSettings),
             Specs = request.Specs, Images = request.Images, Features = request.Features,
-            Highlights = request.Highlights
+            Highlights = request.Highlights, PublishedAtUtc = clock.GetUtcNow().UtcDateTime
         };
         await cars.CreateAsync(car, cancellationToken);
+        search.Invalidate();
         return CreatedAtAction(nameof(GetById), new { id = car.Id }, car);
     }
 
@@ -121,6 +167,9 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
         if (input is null || !input.Enabled) return new();
         return new() { Enabled = true, MinimumPrice = input.MinimumPrice, MaximumPrice = input.MaximumPrice };
     }
+
+    private static bool InvalidRange<T>(T? minimum, T? maximum) where T : struct, IComparable<T> =>
+        minimum.HasValue && maximum.HasValue && minimum.Value.CompareTo(maximum.Value) > 0;
 }
 
 public sealed class CreateCarRequest

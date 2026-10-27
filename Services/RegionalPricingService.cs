@@ -67,6 +67,15 @@ public sealed class RegionalPricingService
 
     public async Task<RegionalPriceSummary> EstimateAsync(Car car, RegionResolution region, CancellationToken ct)
     {
+        var result = Calculate(car, region);
+        var option = region.Id is null ? null : Regions.FirstOrDefault(x => x.Id == region.Id);
+        var regionRule = option is null ? null : _rules.Regions.FirstOrDefault(x => x.Id == option.ParentRegionId);
+        result.Fuel = regionRule is null ? null : await _fuel.GetAsync(regionRule, ct);
+        return result;
+    }
+
+    public RegionalPriceSummary Calculate(Car car, RegionResolution region)
+    {
         var now = _clock.GetUtcNow().UtcDateTime;
         var adjustments = new List<PriceAdjustment>();
         var classification = Classify(car);
@@ -93,7 +102,6 @@ public sealed class RegionalPricingService
             effective = Math.Clamp(recommended, minimum, maximum);
             constrained = effective != recommended;
         }
-        var fuel = region.Id is null ? null : await _fuel.GetAsync(regionRule!, ct);
         return new RegionalPriceSummary
         {
             BasePrice = car.Price, RecommendedPrice = recommended, EffectivePrice = effective,
@@ -104,7 +112,7 @@ public sealed class RegionalPricingService
             BodyType = classification.BodyType, IsOffRoad = classification.OffRoad,
             RegionName = region.Name, RegionSource = region.Source,
             RegionConfirmationRequired = region.ConfirmationRequired,
-            Multiplier = multiplier, Adjustments = adjustments, Fuel = fuel,
+            Multiplier = multiplier, Adjustments = adjustments, Fuel = null,
             CalculatedAtUtc = now, RulesVersion = _rules.Version,
             Methodology = "Regional and seasonal adjustments are transparent platform planning assumptions, not measured demand or a guaranteed sale value. Fuel prices are informational and do not change this recommendation."
         };

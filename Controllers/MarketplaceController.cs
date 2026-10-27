@@ -12,7 +12,8 @@ namespace backend.Controllers;
 
 [ApiController, Authorize, Route("api/marketplace")]
 public sealed class MarketplaceController(MarketplaceStore store, UserService users,
-    RegionalPricingService pricing, PricingQuoteService quotes, SavedPriceService savedPrices) : ControllerBase
+    RegionalPricingService pricing, PricingQuoteService quotes, SavedPriceService savedPrices,
+    CarSearchService search) : ControllerBase
 {
     [HttpGet("saved-cars")]
     public async Task<IActionResult> SavedCars(CancellationToken ct) =>
@@ -37,6 +38,7 @@ public sealed class MarketplaceController(MarketplaceStore store, UserService us
                     .Set(x => x.LastEffectivePrice, estimate.EffectivePrice)
                     .Set(x => x.LastRulesVersion, estimate.RulesVersion), cancellationToken: ct);
         }
+        search.Invalidate();
         return NoContent();
     }
 
@@ -45,6 +47,7 @@ public sealed class MarketplaceController(MarketplaceStore store, UserService us
     {
         if (!ObjectId.TryParse(carId, out _)) return BadRequest("Invalid car ID.");
         await store.SavedCars.DeleteOneAsync(x => x.CarId == carId && x.UserId == User.UserId(), ct);
+        search.Invalidate();
         return NoContent();
     }
 
@@ -61,6 +64,7 @@ public sealed class MarketplaceController(MarketplaceStore store, UserService us
             update, new FindOneAndUpdateOptions<Car> { ReturnDocument = ReturnDocument.After }, ct);
         if (changed is null) return Conflict(new { message = "The listing changed. Reload and retry." });
         await savedPrices.RefreshCarAsync(changed, true, ct);
+        search.Invalidate();
         return Ok(changed);
     }
 
@@ -88,6 +92,7 @@ public sealed class MarketplaceController(MarketplaceStore store, UserService us
             new FindOneAndUpdateOptions<Car> { ReturnDocument = ReturnDocument.After }, ct);
         if (changed is null) return Conflict(new { message = "The listing changed. Reload and retry." });
         await savedPrices.RefreshCarAsync(changed, true, ct);
+        search.Invalidate();
         return Ok(changed);
     }
 

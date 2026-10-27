@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
+using MongoDB.Bson;
 
 var catalog = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Maintenance/catalog.v1.json"));
 var clock = new FixedClock(new DateTimeOffset(2026, 9, 25, 0, 0, 0, TimeSpan.Zero));
@@ -113,6 +114,67 @@ CheckThrows(() => quoteService.Validate(issuedQuote.Token, quoteCar, "buyer"), "
 quoteCar.Version--;
 quoteClock.Advance(TimeSpan.FromHours(25));
 CheckThrows(() => quoteService.Validate(issuedQuote.Token, quoteCar, "buyer"), "quote expires after 24 hours");
+
+Check(SearchText.Normalize("  Maruti-Suzuki!  Baleno ") == "maruti baleno", "search aliases and punctuation normalize");
+var listingText = SearchText.Normalize("2022 Maruti Suzuki Baleno Alpha");
+var listingTokens = SearchText.Tokens(listingText);
+Check(SearchText.Match("maruti bal", SearchText.Tokens("maruti bal"), listingText, listingTokens).Tier == 2,
+    "partial final keyword uses prefix matching");
+Check(SearchText.Match("baleno maruti", SearchText.Tokens("baleno maruti"), listingText, listingTokens).Tier == 3,
+    "reordered exact keywords match");
+Check(SearchText.Match("blaeno", SearchText.Tokens("blaeno"), listingText, listingTokens).Tier == 1,
+    "single transposition typo matches");
+Check(SearchText.Match("mahinrda", SearchText.Tokens("mahinrda"), "mahindra thar", SearchText.Tokens("mahindra thar")).Tier == 1,
+    "two edits match for long words");
+Check(SearchText.Match("th", SearchText.Tokens("th"), "mahindra thar", SearchText.Tokens("mahindra thar")).Tier == 2,
+    "short model code permits prefix matching");
+Check(!SearchText.Match("tx", SearchText.Tokens("tx"), "mahindra thar", SearchText.Tokens("mahindra thar")).IsMatch,
+    "short model code does not use fuzzy matching");
+Check(SearchText.Match("202", SearchText.Tokens("202"), listingText, listingTokens).Tier == 2 &&
+      !SearchText.Match("203", SearchText.Tokens("203"), listingText, listingTokens).IsMatch,
+    "numeric years use prefix or exact matching only");
+
+var searchCar = new Car { Id = "507f1f77bcf86cd799439099", Brand = "Tata", Model = "Nexon", BodyType = "SUV",
+    Location = "Pune", Category = "Direct seller", Price = 900_000,
+    Specs = new CarSpecs { Year = 2021, Km = 100_000, Fuel = "Petrol", Transmission = "Manual", Owner = "1st Owner" } };
+var searchEntry = new CarSearchEntry(searchCar, "2021 tata nexon", ["2021", "tata", "nexon"], "tata", "nexon",
+    "petrol", "manual", "suv", "SUV", "1st owner", "pune", "direct seller", 4, DateTime.UtcNow);
+var strictFilters = SearchFilters.From(new CarSearchRequest { Brand = ["Honda", "Tata"], Fuel = ["Petrol"], MaxKm = 80_000 });
+Check(strictFilters.MatchesStrictAttributes(searchEntry), "multi-select uses OR within and AND across attributes");
+var relaxed = strictFilters.RelaxedMismatch(searchEntry);
+Check(relaxed is { KmDeviation: 20_000 } && relaxed.Value.Messages.Single().Contains("20,000"),
+    "similar distance relaxation includes the 20,000 km boundary");
+searchCar.Specs.Km = 100_001;
+Check(strictFilters.RelaxedMismatch(searchEntry) is null, "similar distance relaxation rejects 20,001 km");
+
+var fixtureFilters = SearchFilters.From(new CarSearchRequest { Fuel = ["Petrol"], MaxPrice = 1_000_000 });
+var fixtureRegion = regional.Resolve("maharashtra", null, null);
+var fixtures = Enumerable.Range(0, 10_000).Select(index =>
+{
+    var fixtureCar = new Car { Id = ObjectId.GenerateNewId().ToString(), Brand = index % 2 == 0 ? "Tata" : "Honda",
+        Model = index % 2 == 0 ? "Nexon" : "City", Title = $"Fixture listing {index}", Price = 600_000 + index,
+        Location = "Pune", Category = "Direct seller", BodyType = index % 2 == 0 ? "SUV" : "Sedan",
+        Specs = new CarSpecs { Year = 2020 + index % 6, Km = index * 10, Fuel = "Petrol", Transmission = "Manual", Owner = "First owner" } };
+    var text = SearchText.Normalize($"{fixtureCar.Specs.Year} {fixtureCar.Brand} {fixtureCar.Model} {fixtureCar.Title}");
+    return new CarSearchEntry(fixtureCar, text, SearchText.Tokens(text), SearchText.Normalize(fixtureCar.Brand),
+        SearchText.Normalize(fixtureCar.Model), "petrol", "manual", SearchText.Normalize(fixtureCar.BodyType),
+        fixtureCar.BodyType, "first owner", "pune", "direct seller", index % 100, DateTime.UtcNow);
+}).ToArray();
+var loadWatch = System.Diagnostics.Stopwatch.StartNew();
+var loadPrices = new List<long>();
+var loadQuery = SearchText.Normalize("tata nex");
+var loadTokens = SearchText.Tokens(loadQuery);
+foreach (var fixture in fixtures)
+    if (SearchText.Match(loadQuery, loadTokens, fixture.SearchText, fixture.Tokens).IsMatch &&
+        fixtureFilters.MatchesStrictAttributes(fixture))
+    {
+        var fixturePrice = regional.Calculate(fixture.Car, fixtureRegion).EffectivePrice;
+        if (fixtureFilters.MatchesPrice(fixturePrice)) loadPrices.Add(fixturePrice);
+    }
+loadPrices.Sort();
+loadWatch.Stop();
+Check(loadPrices.Count == 5_000 && loadWatch.Elapsed < TimeSpan.FromMilliseconds(500),
+    "10,000 warm fixture searches with filtering, regional pricing, and sorting complete within 500 ms");
 Console.WriteLine($"Passed {checkedCount} calculation, timing, and file checks.");
 
 void CheckThrows(Action action, string name)
