@@ -15,7 +15,33 @@ if (!$settings.MONGO_USERNAME -or !$settings.MONGO_PASSWORD) { throw 'The .env f
 $username = [Uri]::EscapeDataString($settings.MONGO_USERNAME)
 $password = [Uri]::EscapeDataString($settings.MONGO_PASSWORD)
 $localPath = Join-Path $backendPath 'appsettings.Local.json'
-$localSettings = if (Test-Path -LiteralPath $localPath) { Get-Content -Raw -LiteralPath $localPath | ConvertFrom-Json -AsHashtable } else { @{} }
+function ConvertTo-Hashtable {
+    param([Parameter(Mandatory = $false)] $InputObject)
+
+    if ($null -eq $InputObject) { return $null }
+    if ($InputObject -is [System.Collections.IDictionary]) {
+        $result = @{}
+        foreach ($key in $InputObject.Keys) {
+            $result[$key] = ConvertTo-Hashtable $InputObject[$key]
+        }
+        return $result
+    }
+    if ($InputObject -is [PSCustomObject]) {
+        $result = @{}
+        foreach ($property in $InputObject.PSObject.Properties) {
+            $result[$property.Name] = ConvertTo-Hashtable $property.Value
+        }
+        return $result
+    }
+    if ($InputObject -is [System.Collections.IEnumerable] -and $InputObject -isnot [string]) {
+        return @($InputObject | ForEach-Object { ConvertTo-Hashtable $_ })
+    }
+    return $InputObject
+}
+
+$localSettings = if (Test-Path -LiteralPath $localPath) {
+    ConvertTo-Hashtable (Get-Content -Raw -LiteralPath $localPath | ConvertFrom-Json)
+} else { @{} }
 if (!$localSettings.MongoSettings) { $localSettings.MongoSettings = @{} }
 $localSettings.MongoSettings.ConnectionString = "mongodb://${username}:${password}@localhost:27018/?authSource=admin&replicaSet=rs0&directConnection=true"
 $localSettings.MongoSettings.DatabaseName = 'cars24_dev'
