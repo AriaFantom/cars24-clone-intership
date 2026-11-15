@@ -25,10 +25,11 @@ type Tile = {
   icon?: LucideIcon;
   image: string;
   imageAlt: string;
+  fit?: "cover" | "contain";
 };
 
 const carCategories: Tile[] = [
-  { title: "All used cars", subtitle: "Find your next ride", icon: CarFront, image: generatedImages.hero, imageAlt: "SUV driving on an open road" },
+  { title: "All used cars", subtitle: "Find your next ride", icon: CarFront, image: generatedImages.valuation, imageAlt: "Used car undergoing an inspection", fit: "cover" },
   {
     title: "Budget used cars",
     subtitle: "Great value, every time",
@@ -123,7 +124,7 @@ function TileCard({ item, imageLabel }: { item: Tile; imageLabel: string }) {
           icon={item.icon}
           src={item.image}
           alt={item.imageAlt}
-          fit={imageLabel === "Car photo" && item.image !== generatedImages.hero ? "contain" : "cover"}
+          fit={item.fit ?? (imageLabel === "Car photo" ? "contain" : "cover")}
           className="aspect-video h-auto min-h-0 w-full"
         />
       </CardContent>
@@ -154,7 +155,7 @@ export function MarketplaceSections() {
     carsRef.current?.scrollBy({ left: direction * 340, behavior: "smooth" });
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-7xl space-y-16 px-4 pb-20 pt-16 sm:px-6 sm:pt-20 lg:space-y-20 lg:px-8">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-16 px-4 pb-20 pt-16 sm:px-6 sm:pt-20 lg:space-y-20 lg:px-8">
       <section aria-labelledby="buy-cars" className="scroll-mt-28">
         <SectionHeading
           id="buy-cars"
@@ -221,6 +222,6 @@ export function MarketplaceSections() {
           ))}
         </div>
       </section>
-    </main>
+    </div>
   );
 }

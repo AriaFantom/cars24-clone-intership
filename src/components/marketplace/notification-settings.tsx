@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { api, errorMessage, type NotificationPreferences } from "@/lib/api";
 import { enablePush, revokeThisDevice, type PushConfig } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
 
 const categories = [
   { key: "appointment", label: "Appointments" },
@@ -42,7 +46,7 @@ export function NotificationSettings() {
     } catch (error) { setStatus(errorMessage(error)); }
     finally { setBusy(false); }
   }
-  if (!settings) return <p role="status">Loading notification settings…</p>;
+  if (!settings) return <div role="status" aria-label="Loading notification settings" className="space-y-3"><Skeleton className="h-7 w-56" /><Skeleton className="h-40 w-full" /><Skeleton className="h-10 w-36" /></div>;
   return (
     <section id="notification-settings" className="space-y-4 rounded-xl border p-4">
       <div>
@@ -56,31 +60,32 @@ export function NotificationSettings() {
         {categories.map(({ key, label }) => (
           <div key={key} className="contents">
             <span>{label}</span>
-            <input type="checkbox" aria-label={`${label} in-app`} checked={settings.inApp[key] ?? false}
-              onChange={(event) => setSettings((value) => value && ({ ...value, inApp: { ...value.inApp, [key]: event.target.checked } }))} />
-            <input type="checkbox" aria-label={`${label} push`} checked={settings.push[key] ?? false}
-              onChange={(event) => setSettings((value) => value && ({ ...value, push: { ...value.push, [key]: event.target.checked } }))} />
+            <Checkbox aria-label={`${label} in-app`} checked={settings.inApp[key] ?? false}
+              onCheckedChange={(checked) => setSettings((value) => value && ({ ...value, inApp: { ...value.inApp, [key]: checked === true } }))} />
+            <Checkbox aria-label={`${label} push`} checked={settings.push[key] ?? false}
+              onCheckedChange={(checked) => setSettings((value) => value && ({ ...value, push: { ...value.push, [key]: checked === true } }))} />
           </div>
         ))}
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={settings.pushPaused}
-          onChange={(event) => setSettings({ ...settings, pushPaused: event.target.checked })} />
+        <Checkbox checked={settings.pushPaused}
+          onCheckedChange={(checked) => setSettings({ ...settings, pushPaused: checked === true })} />
         Pause all push alerts
       </label>
-      <div className="space-y-2 border-t pt-3">
+      <Separator />
+      <div className="space-y-2 pt-1">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={settings.quietHoursEnabled}
-            onChange={(event) => setSettings({ ...settings, quietHoursEnabled: event.target.checked })} />
+          <Checkbox checked={settings.quietHoursEnabled}
+            onCheckedChange={(checked) => setSettings({ ...settings, quietHoursEnabled: checked === true })} />
           Use quiet hours for push alerts
         </label>
         {settings.quietHoursEnabled && (
           <div className="flex flex-wrap gap-3 text-sm">
-            <label>From <input className="rounded border p-1" type="time" value={settings.quietStart}
+            <label className="space-y-1">From <Input type="time" value={settings.quietStart}
               onChange={(event) => setSettings({ ...settings, quietStart: event.target.value })} /></label>
-            <label>Until <input className="rounded border p-1" type="time" value={settings.quietEnd}
+            <label className="space-y-1">Until <Input type="time" value={settings.quietEnd}
               onChange={(event) => setSettings({ ...settings, quietEnd: event.target.value })} /></label>
-            <label>Timezone <input className="w-44 rounded border p-1" value={settings.timeZone}
+            <label className="space-y-1">Timezone <Input className="w-48" value={settings.timeZone}
               onChange={(event) => setSettings({ ...settings, timeZone: event.target.value })} /></label>
           </div>
         )}

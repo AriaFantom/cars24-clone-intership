@@ -20,6 +20,15 @@ import { MarketplaceHub } from "./marketplace-hub";
 import { revokeThisDevice } from "@/lib/push-client";
 import { ListingCityControl } from "./listing-city-control";
 import { RewardsWallet } from "./rewards-wallet";
+import { CarFront, CalendarDays, CalendarCheck, Handshake, MessageSquare, Gift, Bell, Menu } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+
+const sections = [
+  ["listings", "My listings", CarFront], ["bookings", "Bookings", CalendarCheck],
+  ["appointments", "Appointments", CalendarDays], ["offers", "Offers", Handshake],
+  ["messages", "Messages", MessageSquare], ["rewards", "Rewards", Gift], ["settings", "Notification settings", Bell],
+] as const;
 
 export function DashboardExperience() {
   const [user, setUser] = useState<User | null>(null);
@@ -33,6 +42,22 @@ export function DashboardExperience() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [section, setSection] = useState("listings");
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash.slice(1);
+      const requested = ["appointments", "offers", "messages", "rewards"].includes(hash) ? hash : params.get("section");
+      setSection(sections.some(([id]) => id === requested) ? requested! : "listings");
+    };
+    sync(); window.addEventListener("popstate", sync); window.addEventListener("hashchange", sync);
+    return () => { window.removeEventListener("popstate", sync); window.removeEventListener("hashchange", sync); };
+  }, []);
+  function chooseSection(value: string) {
+    const url = new URL(window.location.href); url.searchParams.set("section", value); url.hash = "";
+    window.history.pushState(null, "", url); setSection(value); setMenuOpen(false);
+  }
   useEffect(() => {
     let active = true;
     async function load() {
@@ -87,7 +112,7 @@ export function DashboardExperience() {
   return (
     <>
       <MarketplaceNav active="/dashboard" />
-      <main className="mx-auto max-w-7xl space-y-7 px-4 py-9 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl min-w-0 space-y-7 px-4 py-9 sm:px-6 lg:px-8">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold">Your car dashboard</h1>
@@ -121,18 +146,24 @@ export function DashboardExperience() {
           </div>
         )}
         {loading ? (
-          <p role="status">Loading your account…</p>
+          <div role="status" aria-label="Loading your account" className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]"><Skeleton className="h-72 rounded-2xl" /><div className="space-y-4"><Skeleton className="h-9 w-52" /><Skeleton className="h-44 rounded-2xl" /></div></div>
         ) : !user ? (
           <AccountPanel
             onSignedIn={(current) => {
               setUser(current);
               setRefresh(refresh + 1);
-              window.dispatchEvent(new Event("cars24:auth"));
             }}
           />
         ) : (
-          <>
-            <section>
+          <div className="grid w-full min-w-0 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+            <div>
+              <Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetTrigger asChild><Button variant="outline" className="w-full justify-start lg:hidden"><Menu /> Dashboard menu</Button></SheetTrigger><SheetContent side="left"><SheetHeader><SheetTitle>Your dashboard</SheetTitle><SheetDescription>Choose the area you want to manage.</SheetDescription></SheetHeader><nav aria-label="Mobile dashboard sections" className="space-y-1 p-3">{sections.map(([id, label, Icon]) => <Button key={id} type="button" variant="ghost" onClick={() => chooseSection(id)} aria-current={section === id ? "page" : undefined} className={`min-h-11 w-full justify-start gap-3 rounded-xl px-3 ${section === id ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"}`}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Button>)}</nav></SheetContent></Sheet>
+              <nav id="dashboard-menu" aria-label="Dashboard sections" className="hidden rounded-2xl border bg-card p-2 lg:sticky lg:top-4 lg:block">
+                {sections.map(([id, label, Icon]) => <Button key={id} type="button" variant="ghost" onClick={() => chooseSection(id)} aria-current={section === id ? "page" : undefined} className={`min-h-11 w-full justify-start gap-3 rounded-xl px-3 ${section === id ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"}`}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Button>)}
+              </nav>
+            </div>
+            <div className="min-h-72 min-w-0 space-y-6 rounded-2xl border bg-card p-5 sm:p-7 lg:p-8">
+            <section hidden={section !== "listings"}>
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-xl font-semibold">
                   Your listings ({cars.length})
@@ -163,7 +194,7 @@ export function DashboardExperience() {
                 </p>
               )}
             </section>
-            <section>
+            <section hidden={section !== "bookings"}>
               <h2 className="mb-4 text-xl font-semibold">
                 Your bookings ({bookings.length})
               </h2>
@@ -191,7 +222,7 @@ export function DashboardExperience() {
                 </p>
               )}
             </section>
-            <section id="appointments">
+            <section id="appointments" hidden={section !== "appointments"}>
               <h2 className="mb-4 text-xl font-semibold">
                 Your appointments ({appointments.length})
               </h2>
@@ -227,9 +258,10 @@ export function DashboardExperience() {
                 </p>
               )}
             </section>
-            <MarketplaceHub user={user} myCars={cars} />
-            <RewardsWallet userId={user.id} />
-          </>
+            <MarketplaceHub key={user.id} user={user} myCars={cars} section={section} />
+            <div hidden={section !== "rewards"}><RewardsWallet key={user.id} userId={user.id} /></div>
+            </div>
+          </div>
         )}
       </main>
     </>

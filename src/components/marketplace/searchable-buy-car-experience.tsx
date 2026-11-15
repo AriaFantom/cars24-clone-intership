@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CarFront, ChevronDown, ChevronLeft, ChevronRight, Heart, MapPin, ShieldCheck, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { CarFront, ChevronLeft, ChevronRight, Heart, MapPin, SlidersHorizontal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ImagePlaceholder } from "@/components/landing/image-placeholder";
 import { formatRupees } from "@/lib/demo-cars";
-import { api, errorMessage, type Car, type CarSearchFacets, type CarSearchItem, type CarSearchResponse, type City, type CityCatalog, type User } from "@/lib/api";
+import { api, errorMessage, type Car, type CarSearchItem, type CarSearchResponse, type City, type CityCatalog, type User } from "@/lib/api";
 import { BookingForm } from "./booking-form";
 import { ListingActions } from "./listing-actions";
 import { MaintenancePanel } from "./maintenance-panel";
@@ -18,25 +22,13 @@ import { RegionalPricePanel } from "./regional-price-panel";
 import { CitySelector } from "./city-selector";
 import { FacilitiesPanel } from "./facilities-panel";
 import { carFallbackImage } from "@/lib/car-images";
+import { CarSearchFilters, emptyFilters, getFilters, multiKeys, type FilterValues } from "./car-search-filters";
 
-const emptyFacets: CarSearchFacets = { brands: [], models: [], fuels: [], transmissions: [], bodyTypes: [], owners: [], locations: [], categories: [] };
-const multiKeys = ["brand", "model", "fuel", "transmission", "bodyType", "owner", "category"] as const;
 type MultiKey = (typeof multiKeys)[number];
-type SearchState = {
-  q: string; brand: string[]; model: string[]; fuel: string[]; transmission: string[];
-  bodyType: string[]; owner: string[]; category: string[];
-  minPrice: string; maxPrice: string; minYear: string; maxYear: string; minKm: string; maxKm: string;
-  sort: string; page: number;
-};
+type SearchState = FilterValues & { q: string; sort: string; page: number };
 const initialSearch: SearchState = {
-  q: "", brand: [], model: [], fuel: [], transmission: [], bodyType: [], owner: [], category: [],
-  minPrice: "", maxPrice: "", minYear: "", maxYear: "", minKm: "", maxKm: "", sort: "relevance", page: 1,
+  ...emptyFilters, q: "", sort: "relevance", page: 1,
 };
-const promotions = [
-  { title: "Every detail checked", detail: "Explore cars with clear information.", icon: ShieldCheck },
-  { title: "Find your perfect fit", detail: "Compare models for every budget.", icon: CarFront },
-  { title: "Your next drive awaits", detail: "Save favourites and watch their prices.", icon: Sparkles },
-];
 
 function readSearch(): SearchState {
   const params = new URLSearchParams(window.location.search);
@@ -95,15 +87,6 @@ function CarCard({ item, saved, onSave, onBook, regionId, regionConfirmed }: {
   </Card>;
 }
 
-function FilterGroup({ title, values, selected, onToggle }: { title: string; values: string[]; selected: string[]; onToggle: (value: string) => void }) {
-  if (!values.length) return null;
-  return <fieldset className="space-y-2 border-t pt-5"><legend className="text-sm font-semibold">{title}</legend>
-    <div className="max-h-44 space-y-1 overflow-y-auto pr-1">{values.map((value) => <label key={value} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-muted">
-      <input type="checkbox" className="size-4 accent-primary" checked={selected.includes(value)} onChange={() => onToggle(value)} /><span>{value}</span>
-    </label>)}</div>
-  </fieldset>;
-}
-
 export function SearchableBuyCarExperience() {
   const [search, setSearch] = useState<SearchState>(initialSearch);
   const [stateReady, setStateReady] = useState(false);
@@ -155,21 +138,25 @@ export function SearchableBuyCarExperience() {
       api<CarSearchResponse>(`/api/cars/search?${params}`, { signal: controller.signal }).then((data) => {
         if (sequence !== requestSequence.current) return; setResponse(data); setError("");
       }).catch((reason) => { if (sequence === requestSequence.current && !controller.signal.aborted) setError(errorMessage(reason)); })
-        .finally(() => { if (sequence === requestSequence.current) setLoading(false); });
+        .finally(() => { if (sequence === requestSequence.current && !controller.signal.aborted) setLoading(false); });
     }, 150);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [search, cityId, cityReady, stateReady, refresh]);
 
   const update = useCallback((patch: Partial<SearchState>) => setSearch((current) => ({ ...current, ...patch, page: patch.page ?? 1 })), []);
   const toggle = useCallback((key: MultiKey, value: string) => setSearch((current) => ({ ...current, [key]: current[key].includes(value) ? current[key].filter((item) => item !== value) : [...current[key], value], page: 1 })), []);
-  const resetFilters = useCallback(() => setSearch(initialSearch), []);
+  const resetFilters = useCallback(() => update({ ...emptyFilters, q: "" }), [update]);
   const selectedCity = cities.find((city) => city.id === cityId) ?? null;
   const chooseCity = useCallback((city: City) => {
     localStorage.setItem("cars24.cityId", city.id);
     localStorage.setItem("cars24.pricingRegion", city.pricingRegionId);
+    if (city.id === cityId) return;
     setCityId(city.id); setSearch(initialSearch); setResponse(null); setSelectedCar(null);
-  }, []);
-  const facets = response?.filters ?? emptyFacets;
+    setLoading(true); setFiltersOpen(false);
+  }, [cityId]);
+  const applied = getFilters(search);
+  const filterKey = JSON.stringify(applied);
+  const filterCount = Object.values(applied).reduce((total, value) => total + (Array.isArray(value) ? value.length : Number(!!value)), 0);
   const chips = useMemo(() => {
     const result: { key: string; label: string; remove: () => void }[] = [];
     if (search.q) result.push({ key: "q", label: `Search: ${search.q}`, remove: () => update({ q: "" }) });
@@ -185,54 +172,155 @@ export function SearchableBuyCarExperience() {
     await api(`/api/marketplace/saved-cars/${car.id}${alreadySaved ? "/remove" : ""}`, { method: "POST", body: alreadySaved ? undefined : JSON.stringify({ regionId: selectedCity?.pricingRegionId || car.pricing?.regionId }) });
     setSavedIds((ids) => alreadySaved ? ids.filter((id) => id !== car.id) : [...ids, car.id]); setRefresh((value) => value + 1);
   };
-  const renderCards = (items: CarSearchItem[]) => <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map((item) => <CarCard key={item.car.id} item={item} saved={savedIds.includes(item.car.id)} regionId={selectedCity?.pricingRegionId ?? ""} regionConfirmed
+  const renderCards = (items: CarSearchItem[]) => <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{items.map((item) => <CarCard key={item.car.id} item={item} saved={savedIds.includes(item.car.id)} regionId={selectedCity?.pricingRegionId ?? ""} regionConfirmed
     onSave={() => save(item.car)} onBook={() => { setSelectedCar(item.car); window.scrollTo({ top: 0, behavior: "smooth" }); }} />)}</div>;
 
-  if (cityReady && !selectedCity) return <><MarketplaceNav active="/buy-car" /><main className="mx-auto flex min-h-[65vh] max-w-2xl items-center px-4 py-12"><Card className="w-full rounded-3xl shadow-sm"><CardContent className="space-y-5 p-7 sm:p-10"><div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><MapPin aria-hidden="true" /></div><div><h1 className="text-3xl font-bold tracking-tight">Choose where you want to shop</h1><p className="mt-2 text-muted-foreground">We show cars only in your selected city and use the same city for regional price recommendations.</p></div><CitySelector cities={cities} value={cityId} onSelect={chooseCity} />{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<p className="text-xs text-muted-foreground">Your precise location is used once to suggest a city and is not stored.</p></CardContent></Card></main></>;
+  if (!cityReady || !stateReady) {
+    return <>
+      <MarketplaceNav active="/buy-car" />
+      <main aria-label="Loading city search" aria-busy="true" className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 lg:px-8">
+        <Skeleton className="h-12 w-64 max-w-full rounded-xl" />
+        <Skeleton className="h-20 rounded-2xl" />
+      </main>
+    </>;
+  }
 
-  return <><MarketplaceNav active="/buy-car" />
-    <main className="mx-auto grid max-w-7xl gap-6 overflow-x-clip px-4 py-8 sm:px-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:px-8">
-      <div className="lg:hidden"><Button variant="outline" onClick={() => setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen} aria-controls="car-filters"><SlidersHorizontal className="size-4" aria-hidden="true" /> Filters <ChevronDown className="size-4" aria-hidden="true" /></Button></div>
-      <aside id="car-filters" aria-label="Car filters" className={filtersOpen ? "block" : "hidden lg:block"}>
-        <Card className="rounded-2xl py-0 shadow-sm"><CardContent className="space-y-5 p-5">
-          <div className="flex items-center justify-between"><h2 className="font-semibold">Filter cars</h2><Button variant="ghost" size="xs" onClick={resetFilters}>Clear all</Button></div>
-          <RangeFields labelOne="Min price" labelTwo="Max price" valueOne={search.minPrice} valueTwo={search.maxPrice} onOne={(value) => update({ minPrice: value })} onTwo={(value) => update({ maxPrice: value })} />
-          <RangeFields labelOne="Year from" labelTwo="Year to" valueOne={search.minYear} valueTwo={search.maxYear} onOne={(value) => update({ minYear: value })} onTwo={(value) => update({ maxYear: value })} min={1886} max={2100} />
-          <RangeFields labelOne="Km from" labelTwo="Km to" valueOne={search.minKm} valueTwo={search.maxKm} onOne={(value) => update({ minKm: value })} onTwo={(value) => update({ maxKm: value })} />
-          <FilterGroup title="Brand" values={facets.brands} selected={search.brand} onToggle={(value) => toggle("brand", value)} />
-          <FilterGroup title="Model" values={facets.models} selected={search.model} onToggle={(value) => toggle("model", value)} />
-          <FilterGroup title="Fuel" values={facets.fuels} selected={search.fuel} onToggle={(value) => toggle("fuel", value)} />
-          <FilterGroup title="Transmission" values={facets.transmissions} selected={search.transmission} onToggle={(value) => toggle("transmission", value)} />
-          <FilterGroup title="Body type" values={facets.bodyTypes} selected={search.bodyType} onToggle={(value) => toggle("bodyType", value)} />
-          <FilterGroup title="Ownership" values={facets.owners} selected={search.owner} onToggle={(value) => toggle("owner", value)} />
-          <FilterGroup title="Category" values={facets.categories} selected={search.category} onToggle={(value) => toggle("category", value)} />
-        </CardContent></Card>
-      </aside>
-      <div className="min-w-0 space-y-7">
-        <section className="rounded-2xl border bg-card p-4" aria-labelledby="city-heading"><div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><h2 id="city-heading" className="text-sm font-semibold">Shopping in {selectedCity?.name}</h2><p className="text-xs text-muted-foreground">Listings, suggestions, filters, and regional prices all use this city.</p></div><div className="w-full sm:w-56 sm:shrink-0"><CitySelector cities={cities} value={cityId} onSelect={chooseCity} /></div></div></section>
-        <PredictiveCarSearch cityId={cityId} value={search.q} onValueChange={(q) => update({ q })} onSubmit={(q) => update({ q })} />
-        {chips.length > 0 && <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">{chips.map((chip) => <Button key={chip.key} variant="secondary" size="sm" onClick={chip.remove}>{chip.label}<X className="size-3.5" aria-hidden="true" /></Button>)}<Button variant="ghost" size="sm" onClick={resetFilters}>Clear all</Button></div>}
-        <div className="flex snap-x gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0">{promotions.map(({ title, detail, icon: Icon }) => <Card key={title} className="min-w-[80%] snap-start rounded-2xl bg-primary py-0 text-primary-foreground shadow-none sm:min-w-0"><CardContent className="flex min-h-28 flex-col justify-between p-4"><Icon className="size-6" aria-hidden="true" /><div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-primary-foreground/75">{detail}</p></div></CardContent></Card>)}</div>
-        {selectedCity && <FacilitiesPanel city={selectedCity} />}
-        {selectedCar && <BookingForm key={selectedCar.id} car={selectedCar} regionId={selectedCity?.pricingRegionId || selectedCar.pricing?.regionId || ""} regionConfirmed onClose={() => setSelectedCar(null)} />}
-        {error && <div role="alert" className="rounded-lg border p-4"><p>{error}</p><Button className="mt-2" variant="outline" onClick={() => setRefresh((value) => value + 1)}>Try again</Button></div>}
-        <section aria-labelledby="used-cars-heading" className="space-y-5">
-          <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="mb-1 text-sm text-muted-foreground">Explore with confidence</p><h1 id="used-cars-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Used cars in {selectedCity?.name}</h1><p className="mt-1 text-sm text-muted-foreground" aria-live="polite">{loading && !response ? "Finding cars…" : `${response?.exactMatchTotal ?? 0} ${(response?.exactMatchTotal ?? 0) === 1 ? "car" : "cars"} found`}</p></div>
-            <label className="flex w-full min-w-0 items-center justify-between text-sm font-medium sm:block sm:w-auto">Sort by<select className="ml-2 h-10 w-32 max-w-[55vw] rounded-md border bg-background px-3" value={search.sort} onChange={(event) => update({ sort: event.target.value })}><option value="relevance">Relevance</option><option value="newest">Newest</option><option value="price-asc">Price low–high</option><option value="price-desc">Price high–low</option></select></label>
+  if (!selectedCity) {
+    return <>
+      <MarketplaceNav active="/buy-car" />
+      <main className="mx-auto flex min-h-[65dvh] w-full max-w-2xl items-center px-4 py-12">
+        <Card className="w-full rounded-2xl shadow-none">
+          <CardContent className="flex flex-col gap-5 p-6 sm:p-10">
+            <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><MapPin aria-hidden="true" /></div>
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">Find used cars near you</h1>
+              <p className="mt-2 text-muted-foreground">Choose a city to see local listings and prices.</p>
+            </div>
+            {error ? (
+              <Alert variant="destructive"><AlertDescription>Couldn’t load supported cities. <Button variant="link" onClick={() => window.location.reload()}>Try again</Button></AlertDescription></Alert>
+            ) : <CitySelector cities={cities} value={cityId} onSelect={chooseCity} />}
+            <p className="text-sm text-muted-foreground">If you use your location, we use it once to suggest a city.</p>
+          </CardContent>
+        </Card>
+      </main>
+    </>;
+  }
+
+  const total = response?.exactMatchTotal ?? 0;
+  const hasCriteria = chips.length > 0;
+  function applyFilters(values: FilterValues) {
+    update(values);
+    setFiltersOpen(false);
+  }
+
+  return <>
+    <MarketplaceNav active="/buy-car" />
+    <main className="flex-1 bg-muted/45">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Used cars in {selectedCity.name}</h1>
+            <p className="mt-2 text-sm text-muted-foreground sm:text-base">Search local listings by model, budget and more.</p>
           </div>
-          {loading && <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading search results">{[0, 1, 2].map((item) => <div key={item} className="h-96 animate-pulse rounded-2xl border bg-muted/50" />)}</div>}
-          {!loading && !error && response && (response.results.length ? renderCards(response.results) : <Card className="rounded-2xl text-center"><CardContent><CarFront className="mx-auto mb-3 size-10 text-muted-foreground" aria-hidden="true" /><h2 className="font-semibold">No exact matches yet</h2><p className="mt-1 text-sm text-muted-foreground">Try removing one filter, widening your year or kilometre range, or checking the spelling.</p><Button className="mt-4" onClick={resetFilters}>Clear filters</Button></CardContent></Card>)}
-          {!loading && response && response.totalPages > 1 && <nav aria-label="Search result pages" className="flex items-center justify-center gap-3"><Button variant="outline" size="sm" disabled={search.page <= 1} onClick={() => update({ page: search.page - 1 })}><ChevronLeft aria-hidden="true" /> Previous</Button><span className="text-sm">Page {response.page} of {response.totalPages}</span><Button variant="outline" size="sm" disabled={search.page >= response.totalPages} onClick={() => update({ page: search.page + 1 })}>Next <ChevronRight aria-hidden="true" /></Button></nav>}
-        </section>
-        {!loading && !error && response && response.similarCars.length > 0 && <section aria-labelledby="similar-cars-heading" className="space-y-4 border-t pt-7"><div><h2 id="similar-cars-heading" className="text-xl font-bold">Similar cars</h2><p className="mt-1 text-sm text-muted-foreground">These keep your budget and other filters, while relaxing only year by up to 2 years or distance by up to 20,000 km.</p></div>{renderCards(response.similarCars)}</section>}
+          <div className="w-full sm:w-64 sm:shrink-0"><CitySelector cities={cities} value={cityId} onSelect={chooseCity} /></div>
+        </header>
+
+        <PredictiveCarSearch key={cityId} cityId={cityId} value={search.q} onValueChange={(q) => update({ q })} onSubmit={(q) => update({ q })}
+        />
+
+        {selectedCar && <BookingForm key={selectedCar.id} car={selectedCar} regionId={selectedCity.pricingRegionId} regionConfirmed onClose={() => setSelectedCar(null)} />}
+
+        <div className="grid items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
+          <aside aria-label="Car filters" className="hidden lg:sticky lg:top-5 lg:block">
+            <Card className="max-h-[calc(100dvh-2.5rem)] overflow-hidden">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
+                  Filters
+                  {filterCount > 0 && <Badge variant="secondary">{filterCount}</Badge>}
+                </CardTitle>
+              </CardHeader>
+              <CarSearchFilters key={cityId + filterKey} applied={applied} facets={response?.filters ?? null} onApply={applyFilters} />
+            </Card>
+          </aside>
+
+          <div className="flex min-w-0 flex-col gap-5">
+            <section aria-label="Search results" aria-busy={loading} className="flex min-w-0 flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="font-semibold tabular-nums" aria-live="polite">
+                  {error ? "Search unavailable" : loading && !response ? "Finding cars…" : total + (total === 1 ? " car found" : " cars found")}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+                    <SheetTrigger asChild>
+                      <Button variant="outline" className="lg:hidden">
+                        <SlidersHorizontal data-icon="inline-start" aria-hidden="true" /> Filters
+                        {filterCount > 0 && <Badge variant="secondary">{filterCount}</Badge>}
+                      </Button>
+                    </SheetTrigger>
+                    <SheetContent side="right">
+                      <SheetHeader className="shrink-0 pr-16">
+                        <SheetTitle>Filter cars</SheetTitle>
+                        <SheetDescription>Refine listings in {selectedCity.name}.</SheetDescription>
+                      </SheetHeader>
+                      <CarSearchFilters key={cityId + filterKey} applied={applied} facets={response?.filters ?? null} onApply={applyFilters} />
+                    </SheetContent>
+                  </Sheet>
+                  <NativeSelect aria-label="Sort by" value={search.sort} onChange={(event) => update({ sort: event.target.value })}>
+                    <option value="relevance">Relevance</option>
+                    <option value="newest">Newest</option>
+                    <option value="price-asc">Price low to high</option>
+                    <option value="price-desc">Price high to low</option>
+                  </NativeSelect>
+                </div>
+              </div>
+
+              {hasCriteria && (
+                <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+                  {chips.map((chip) => (
+                    <Button key={chip.key} variant="outline" className="max-w-full" aria-label={"Remove " + chip.label} onClick={chip.remove}>
+                      <span className="truncate">{chip.label}</span><X data-icon="inline-end" aria-hidden="true" />
+                    </Button>
+                  ))}
+                  <Button variant="ghost" onClick={resetFilters}>Clear all</Button>
+                </div>
+              )}
+              {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription><Button variant="outline" className="mt-2 w-fit" onClick={() => setRefresh((value) => value + 1)}>Try again</Button></Alert>}
+              {loading && !error && <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
+                {[0, 1].map((item) => <Skeleton key={item} className="h-80 rounded-2xl bg-card" />)}
+              </div>}
+              {!loading && !error && response && (response.results.length > 0 ? renderCards(response.results) : (
+                <Empty className="rounded-2xl border border-solid bg-card px-5 py-12 sm:py-16">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon"><CarFront aria-hidden="true" /></EmptyMedia>
+                    <EmptyTitle>{hasCriteria ? "No cars match your search" : "No listings in " + selectedCity.name}</EmptyTitle>
+                    <EmptyDescription>{hasCriteria ? "Remove a filter or try a different search to see more cars." : "Choose another city to see what’s available nearby."}</EmptyDescription>
+                  </EmptyHeader>
+                  {hasCriteria && <EmptyContent><Button variant="outline" onClick={resetFilters}>Clear filters</Button></EmptyContent>}
+                </Empty>
+              ))}
+              {!loading && !error && response && response.totalPages > 1 && (
+                <nav aria-label="Search result pages" className="flex flex-wrap items-center justify-center gap-3">
+                  <Button variant="outline" disabled={search.page <= 1} onClick={() => update({ page: search.page - 1 })}><ChevronLeft data-icon="inline-start" aria-hidden="true" /> Previous</Button>
+                  <span className="text-sm">Page {response.page} of {response.totalPages}</span>
+                  <Button variant="outline" disabled={search.page >= response.totalPages} onClick={() => update({ page: search.page + 1 })}>Next <ChevronRight data-icon="inline-end" aria-hidden="true" /></Button>
+                </nav>
+              )}
+            </section>
+            {!loading && !error && response && response.similarCars.length > 0 && (
+              <section aria-labelledby="similar-cars-heading" className="flex flex-col gap-4 border-t pt-6">
+                <div>
+                  <h2 id="similar-cars-heading" className="text-xl font-bold">Similar cars</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">These match your budget and may differ in year or kilometres driven.</p>
+                </div>
+                {renderCards(response.similarCars)}
+              </section>
+            )}
+            <FacilitiesPanel city={selectedCity} />
+          </div>
+        </div>
       </div>
     </main>
   </>;
-}
-
-function RangeFields({ labelOne, labelTwo, valueOne, valueTwo, onOne, onTwo, min = 0, max }: {
-  labelOne: string; labelTwo: string; valueOne: string; valueTwo: string; onOne: (value: string) => void; onTwo: (value: string) => void; min?: number; max?: number;
-}) {
-  return <div className="grid grid-cols-2 gap-2 border-t pt-5"><label className="text-sm font-semibold">{labelOne}<Input type="number" min={min} max={max} value={valueOne} onChange={(event) => onOne(event.target.value)} className="mt-1" /></label><label className="text-sm font-semibold">{labelTwo}<Input type="number" min={min} max={max} value={valueTwo} onChange={(event) => onTwo(event.target.value)} className="mt-1" /></label></div>;
 }
 

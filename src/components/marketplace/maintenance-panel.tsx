@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, errorMessage, type Car, type MaintenanceEstimate } from "@/lib/api";
 import { formatRupees } from "@/lib/demo-cars";
+import { Button } from "@/components/ui/button";
 
 export function MaintenancePanel({ car }: { car: Car }) {
   const [estimate, setEstimate] = useState<MaintenanceEstimate | null>(null);
@@ -54,9 +55,9 @@ export function MaintenancePanel({ car }: { car: Car }) {
           {error && (
             <div role="alert">
               <p>{error}</p>
-              <button type="button" className="mt-1 font-semibold underline" onClick={() => void load()}>
+              <Button type="button" variant="link" className="mt-1 h-auto p-0 font-semibold" onClick={() => void load()}>
                 Try again
-              </button>
+              </Button>
             </div>
           )}
           {estimate && (

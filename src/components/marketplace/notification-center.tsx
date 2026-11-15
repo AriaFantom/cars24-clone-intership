@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { api, apiBaseUrl, type NotificationItem, type NotificationPage } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export function NotificationCenter() {
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -61,21 +65,21 @@ export function NotificationCenter() {
     } catch { setError("Could not load more notifications."); }
   }
   return (
-    <div className="relative">
-      <button type="button" aria-label={`Notifications, ${unread} unread`} aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="relative rounded-full border p-2 focus-visible:outline-2 focus-visible:outline-primary">
-        <Bell className="size-5" />
-        {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{unread}</span>}
-      </button>
-      {open && (
-        <section aria-label="Notifications" className="absolute right-0 z-50 mt-2 w-[min(90vw,22rem)] rounded-xl border bg-background p-3 text-foreground shadow-xl">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="icon" aria-label={`Notifications, ${unread} unread`}
+          className="relative">
+          <Bell aria-hidden="true" />
+          {unread > 0 && <Badge aria-hidden="true" className="absolute -right-1 -top-1">{unread > 99 ? "99+" : unread}</Badge>}
+        </Button>
+      </PopoverTrigger>
+        <PopoverContent aria-label="Notifications" align="end" collisionPadding={12}>
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Notifications</h2>
-            <button type="button" className="text-xs underline" onClick={async () => {
+            <Button type="button" variant="link" size="xs" onClick={async () => {
               try { await api("/api/notifications/read-all", { method: "POST" }); await refresh(); }
               catch { setError("Could not mark notifications as read."); }
-            }}>Mark all read</button>
+            }}>Mark all read</Button>
           </div>
           {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
           <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto">
@@ -89,10 +93,10 @@ export function NotificationCenter() {
             ))}
           </ul>
           {!items.length && <p className="py-4 text-sm text-muted-foreground">No notifications yet.</p>}
-          {cursor && <button type="button" className="mt-2 text-sm underline" onClick={() => void loadMore()}>Load more</button>}
-          <Link href="/dashboard#notification-settings" onClick={() => setOpen(false)} className="mt-3 block border-t pt-2 text-xs underline">Notification settings</Link>
-        </section>
-      )}
-    </div>
+          {cursor && <Button type="button" variant="link" size="sm" onClick={() => void loadMore()}>Load more</Button>}
+          <Separator />
+          <Button asChild variant="link" size="xs" className="justify-start"><Link href="/dashboard?section=settings" onClick={() => setOpen(false)}>Notification settings</Link></Button>
+        </PopoverContent>
+    </Popover>
   );
 }

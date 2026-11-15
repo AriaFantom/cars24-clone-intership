@@ -5,11 +5,16 @@ import { api, errorMessage, type User } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 export function AccountPanel({
   onSignedIn,
+  description = "Manage your listings, bookings, and appointments.",
+  className,
 }: {
   onSignedIn: (user: User) => void;
+  description?: string;
+  className?: string;
 }) {
   const [signup, setSignup] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,6 +38,7 @@ export function AccountPanel({
       );
       if (signup) sessionStorage.removeItem("cars24:referral");
       onSignedIn(user);
+      window.dispatchEvent(new Event("cars24:auth"));
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -40,13 +46,13 @@ export function AccountPanel({
     }
   }
   return (
-    <Card className="mx-auto w-full max-w-md">
+    <Card className={cn("mx-auto w-full max-w-md", className)}>
       <CardContent>
         <h2 className="text-2xl font-bold">
           {signup ? "Create your account" : "Sign in"}
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Manage your listings, bookings, and appointments.
+          {description}
         </p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           {signup && (

@@ -52,7 +52,7 @@ export function HeroSection() {
               label="Happy drive hero"
               src={generatedImages.hero}
               alt="Silver-blue SUV driving on a scenic road at sunrise"
-              priority
+              eager
               sizes="(max-width: 768px) 92vw, 55vw"
               className="relative h-full min-h-0 rounded-[2.5rem] ring-1 ring-primary-foreground/20"
             />

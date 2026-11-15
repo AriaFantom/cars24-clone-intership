@@ -11,7 +11,7 @@ type ImagePlaceholderProps = {
   src?: string;
   alt?: string;
   fit?: "cover" | "contain";
-  priority?: boolean;
+  eager?: boolean;
   sizes?: string;
 };
 
@@ -22,7 +22,7 @@ export function ImagePlaceholder({
   src,
   alt,
   fit = "cover",
-  priority = false,
+  eager = false,
   sizes = "(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 32vw",
 }: ImagePlaceholderProps) {
   if (src) {
@@ -32,7 +32,8 @@ export function ImagePlaceholder({
           src={src}
           alt={alt ?? label}
           fill
-          priority={priority}
+          loading={eager ? "eager" : undefined}
+          fetchPriority={eager ? "high" : undefined}
           sizes={sizes}
           className={cn(
             "transition-transform duration-500 hover:scale-[1.02]",

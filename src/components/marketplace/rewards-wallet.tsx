@@ -8,6 +8,7 @@ import { api, errorMessage, type DealCompletion, type EligibleDealSource, type R
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function RewardsWallet({ userId }: { userId: string }) {
   const [referral, setReferral] = useState<ReferralDetails | null>(null);
@@ -69,7 +70,7 @@ export function RewardsWallet({ userId }: { userId: string }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardContent className="space-y-4">
           <div className="flex items-center gap-2"><Users className="size-5 text-primary" /><h3 className="font-semibold">Your referral</h3></div>
-          <div><p className="text-xs uppercase tracking-wide text-muted-foreground">Permanent code</p><p className="mt-1 font-mono text-2xl font-bold tracking-widest">{referral.code}</p></div>
+          <div><p className="text-xs uppercase tracking-wide text-muted-foreground">Permanent code</p><p className="mt-1 text-2xl font-bold tracking-widest">{referral.code}</p></div>
           <div className="rounded-lg bg-muted p-3 text-sm break-all">{referral.link}</div>
           <Button type="button" variant="outline" onClick={() => void copyLink()}>{copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied ? "Copied" : "Copy referral link"}</Button>
           {referral.referredByCode && <p className="text-xs text-muted-foreground">You joined with referral code {referral.referredByCode}. Referral attribution is permanent.</p>}
@@ -79,9 +80,9 @@ export function RewardsWallet({ userId }: { userId: string }) {
           <p className="text-sm text-muted-foreground">Choose a booking, accepted offer, or conversation. The other participant must confirm before staff can review it.</p>
           {sources.length ? <>
             <label className="block text-sm font-medium">Eligible activity
-              <select className="mt-1 w-full rounded-md border bg-background px-3 py-2" value={selected} onChange={(event) => setSelected(event.target.value)}>
+              <NativeSelect className="mt-1 w-full" value={selected} onChange={(event) => setSelected(event.target.value)}>
                 {sources.map((source) => <option key={`${source.sourceType}:${source.sourceId}`} value={`${source.sourceType}:${source.sourceId}`}>{source.carTitle} · {source.description} · {source.role}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <Button disabled={busy || !selected} onClick={() => { const [sourceType, sourceId] = selected.split(":"); void act(() => api("/api/rewards/deals", { method: "POST", body: JSON.stringify({ sourceType, sourceId }) }), "Completion proposed."); }}>Propose completion</Button>
           </> : <p className="rounded-lg bg-muted p-3 text-sm">No eligible activity yet. An accepted offer, booking, or buyer–seller conversation is required.</p>}

@@ -28,7 +28,7 @@ export default function FacilityMap({ city, facilities }: { city: City; faciliti
     });
     return () => { disposed = true; cleanup(); };
   }, [city, facilities]);
-  return <div ref={element} className="h-80 w-full rounded-xl border bg-muted" role="application" aria-label={`Map of services and pickup points in ${city.name}`} />;
+  return <div ref={element} className="h-80 w-full rounded-xl border bg-muted font-sans!" role="application" aria-label={`Map of services and pickup points in ${city.name}`} />;
 }
 
 function escapeHtml(value: string) {

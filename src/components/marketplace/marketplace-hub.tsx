@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   api, apiBaseUrl, errorMessage,
   type Appointment, type Car, type ChatMessage, type Conversation, type Offer, type User,
@@ -14,7 +17,7 @@ import { RegionalPricePanel } from "./regional-price-panel";
 
 type ConversationRow = { conversation: Conversation; unread: number };
 
-export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) {
+export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: Car[]; section: string }) {
   const [sellerCars, setSellerCars] = useState(myCars);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [sellerAppointments, setSellerAppointments] = useState<Appointment[]>([]);
@@ -137,7 +140,7 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
   return (
     <>
       {status && <p role="status" className="rounded-lg border p-3 text-sm">{status}</p>}
-      <section className="space-y-3">
+      <section hidden={section !== "appointments"} className="space-y-3">
         <h2 className="text-xl font-semibold">Seller appointment requests ({sellerAppointments.length})</h2>
         {sellerAppointments.map((appointment) => (
           <Card key={appointment.id}><CardContent className="space-y-2">
@@ -151,7 +154,7 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
         ))}
         {!sellerAppointments.length && <p className="text-sm text-muted-foreground">No seller appointment requests yet.</p>}
       </section>
-      <section id="offers" className="space-y-3">
+      <section id="offers" hidden={section !== "offers"} className="space-y-3">
         <h2 className="text-xl font-semibold">Private offers ({offers.length})</h2>
         {offers.map((offer) => (
           <Card key={offer.id}><CardContent className="space-y-2">
@@ -172,7 +175,7 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
         ))}
         {!offers.length && <p className="text-sm text-muted-foreground">No private offers yet.</p>}
       </section>
-      <section className="space-y-3">
+      <section hidden={section !== "listings"} className="space-y-3">
         <h2 className="text-xl font-semibold">Edit your listing prices</h2>
         {sellerCars.map((car) => {
           const draft = pricingDrafts[car.id] ?? { enabled: false, minimum: String(Math.round(car.price * .9)), maximum: String(Math.round(car.price * 1.1)), bodyType: car.bodyType ?? "", isOffRoad: car.isOffRoad ?? false };
@@ -183,19 +186,19 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
                 value={prices[car.id] ?? ""} onChange={(event) => setPrices({ ...prices, [car.id]: event.target.value })} />
               <Button size="sm" disabled={busy || Number(prices[car.id]) < 1} onClick={() => void updatePrice(car.id)}>Update base price</Button>
             </div>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={draft.enabled}
-              onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, enabled: event.target.checked } })} />
+            <label className="flex items-center gap-2"><Checkbox checked={draft.enabled}
+              onCheckedChange={(checked) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, enabled: checked === true } })} />
               Automatically use regional recommended prices</label>
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-xs">Vehicle body type
-                <select className="mt-1 block h-10 rounded-md border bg-background px-2" value={draft.bodyType}
+                <NativeSelect className="mt-1" value={draft.bodyType}
                   onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, bodyType: event.target.value } })}>
                   <option value="">Infer when known</option><option>Hatchback</option><option>Sedan</option><option>SUV</option>
                   <option>MUV</option><option>Coupe</option><option>Other</option>
-                </select>
+                </NativeSelect>
               </label>
-              <label className="flex h-10 items-center gap-2 text-xs"><input type="checkbox" checked={draft.isOffRoad}
-                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, isOffRoad: event.target.checked } })} /> Off-road vehicle</label>
+              <label className="flex h-10 items-center gap-2 text-xs"><Checkbox checked={draft.isOffRoad}
+                onCheckedChange={(checked) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, isOffRoad: checked === true } })} /> Off-road vehicle</label>
             </div>
             {draft.enabled && <div className="flex flex-wrap gap-2">
               <Input className="w-40" type="number" min="1" aria-label={`Minimum automatic price for ${car.title}`} value={draft.minimum}
@@ -210,16 +213,16 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
           </div>;
         })}
       </section>
-      <section id="messages" className="space-y-3">
+      <section id="messages" hidden={section !== "messages"} className="space-y-3">
         <h2 className="text-xl font-semibold">Messages</h2>
         <div className="grid gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
           <div className="space-y-2">
-            {conversations.map(({ conversation, unread }) => <button type="button" key={conversation.id}
-              className={`w-full rounded-lg border p-3 text-left text-sm ${selected === conversation.id ? "bg-muted" : ""}`}
+            {conversations.map(({ conversation, unread }) => <Button type="button" variant="outline" key={conversation.id}
+              className={`h-auto w-full justify-start whitespace-normal p-3 text-left text-sm ${selected === conversation.id ? "bg-muted" : ""}`}
               onClick={() => setSelected(conversation.id)}>
               {carName(conversation.carId)} {unread > 0 && <strong>({unread} new)</strong>}
               {conversation.blockedBy && <span className="block text-xs">Blocked</span>}
-            </button>)}
+            </Button>)}
             {!conversations.length && <p className="text-sm text-muted-foreground">No conversations yet.</p>}
           </div>
           {active && <Card><CardContent className="space-y-3">
@@ -245,10 +248,10 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
             </ol>
             {active.blockedBy ? <p className="text-sm">This conversation is blocked.</p> : <>
               <label className="block text-sm" htmlFor="chat-message">Message</label>
-              <textarea id="chat-message" maxLength={2000} className="min-h-20 w-full rounded-lg border p-2" value={text}
+              <Textarea id="chat-message" maxLength={2000} className="min-h-20" value={text}
                 onChange={(event) => setText(event.target.value)} />
               <label className="block text-sm">Attach images or PDFs (up to five, 10 MB each)
-                <input type="file" className="mt-1 block w-full" multiple accept="image/jpeg,image/png,image/webp,application/pdf"
+                <Input type="file" className="mt-1" multiple accept="image/jpeg,image/png,image/webp,application/pdf"
                   onChange={(event) => {
                     const files = [...(event.target.files ?? [])];
                     if (files.length > 5 || files.some((file) => file.size > 10 * 1024 * 1024)) {
@@ -262,7 +265,7 @@ export function MarketplaceHub({ user, myCars }: { user: User; myCars: Car[] }) 
           </CardContent></Card>}
         </div>
       </section>
-      <NotificationSettings />
+      <div hidden={section !== "settings"}><NotificationSettings /></div>
     </>
   );
 }

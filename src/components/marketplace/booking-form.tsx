@@ -6,6 +6,7 @@ import { api, ApiError, errorMessage, type Car, type PricingQuote } from "@/lib/
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function BookingForm({
   car,
@@ -93,14 +94,14 @@ export function BookingForm({
           <form onSubmit={submit} className="mt-4 space-y-4">
             <label className="block text-sm font-medium">
               Request type
-              <select
+              <NativeSelect
                 value={kind}
                 onChange={(event) => setKind(event.target.value)}
-                className="mt-1 h-10 w-full rounded-md border bg-background px-2"
+                className="mt-1 w-full"
               >
                 <option value="booking">Book this car</option>
                 <option value="appointment">Request a test drive</option>
-              </select>
+              </NativeSelect>
             </label>
             {kind === "booking" && (
               <div className="grid gap-4 sm:grid-cols-2">

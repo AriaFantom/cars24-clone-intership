@@ -3,21 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CarFront, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MarketplaceNav } from "@/components/marketplace/marketplace-nav";
 import { PredictiveCarSearch } from "@/components/marketplace/predictive-car-search";
 import { CitySelector } from "@/components/marketplace/city-selector";
 import { api, type City, type CityCatalog } from "@/lib/api";
 
-const navItems = [
-  { label: "Buy used car", href: "/buy-car" },
-  { label: "Sell car", href: "/sell-car" },
-  { label: "New cars", href: "#new-cars" },
-  { label: "Dashboard", href: "/dashboard" },
-];
-
 export function SiteHeader() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [cities, setCities] = useState<City[]>([]);
   const [cityId, setCityId] = useState("");
@@ -32,68 +24,15 @@ export function SiteHeader() {
   const selectCity = (city: City) => { setCityId(city.id); localStorage.setItem("cars24.cityId", city.id); localStorage.setItem("cars24.pricingRegion", city.pricingRegionId); };
   const findCars = (value: string) => {
     if (!cityId) return;
-    setMenuOpen(false);
     const params = new URLSearchParams({ cityId }); if (value) params.set("q", value);
     router.push(`/buy-car?${params}`);
   };
 
   return (
-    <header className="relative z-30 bg-primary text-primary-foreground">
-      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:gap-6 sm:px-6 lg:px-8">
-        <Link
-          href="#top"
-          className="flex shrink-0 items-center gap-1.5 text-xl font-black tracking-tight"
-          aria-label="Cars24 home"
-        >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary-foreground text-primary">
-            <CarFront className="size-5" aria-hidden="true" />
-          </span>
-          Cars24
-        </Link>
-        <CitySelector cities={cities} value={cityId} onSelect={selectCity} compact />
-        <PredictiveCarSearch
-          cityId={cityId}
-          value={search}
-          onValueChange={setSearch}
-          onSubmit={findCars}
-          submitOnSelect
-          label="Search used cars"
-          placeholder="Search used cars"
-          className="ml-auto hidden w-full max-w-xl sm:block"
-          inputClassName="h-10 rounded-full border-0 bg-background text-foreground"
-        />
-        <Button
-          variant="secondary"
-          size="icon"
-          className="ml-auto sm:hidden"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          {menuOpen ? <X /> : <Menu />}
-        </Button>
-      </div>
-      <nav
-        aria-label="Primary navigation"
-        className="hidden border-t border-primary-foreground/15 md:block"
-      >
-        <div className="mx-auto flex max-w-7xl items-center gap-7 px-6 py-2.5 text-sm font-medium lg:px-8">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="rounded-sm transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-foreground"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
-      {menuOpen && (
-        <nav
-          aria-label="Mobile navigation"
-          className="space-y-1 border-t border-primary-foreground/15 px-4 py-3 md:hidden"
-        >
+    <MarketplaceNav active="/">
+      <div className="border-t">
+        <div className="mx-auto grid max-w-7xl gap-3 px-4 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center sm:px-6 lg:px-8">
+          <CitySelector cities={cities} value={cityId} onSelect={selectCity} />
           <PredictiveCarSearch
             cityId={cityId}
             value={search}
@@ -101,22 +40,13 @@ export function SiteHeader() {
             onSubmit={findCars}
             submitOnSelect
             label="Search used cars"
-            placeholder="Search used cars"
-            className="mb-3 sm:hidden"
-            inputClassName="bg-background text-foreground"
+            placeholder={cityId ? "Search used cars" : "Choose a city to search"}
           />
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMenuOpen(false)}
-              className="block rounded-md px-3 py-2 text-sm hover:bg-primary-foreground/10"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      )}
-    </header>
+          <Button variant="outline" asChild className="hidden sm:inline-flex">
+            <Link href="#new-cars">New cars</Link>
+          </Button>
+        </div>
+      </div>
+    </MarketplaceNav>
   );
 }

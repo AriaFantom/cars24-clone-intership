@@ -7,8 +7,10 @@ export default function Home() {
   return (
     <>
       <SiteHeader />
-      <HeroSection />
-      <MarketplaceSections />
+      <main>
+        <HeroSection />
+        <MarketplaceSections />
+      </main>
       <SiteFooter />
     </>
   );

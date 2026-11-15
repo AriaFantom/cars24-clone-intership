@@ -105,7 +105,7 @@ export function PredictiveCarSearch({
   return (
     <form className={cn("relative", className)} role="search" onSubmit={submit}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-      <Search className="pointer-events-none absolute left-4 top-1/2 z-10 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <Input
         value={value}
         onChange={(event) => onValueChange(event.target.value.slice(0, 120))}
@@ -120,7 +120,7 @@ export function PredictiveCarSearch({
         aria-activedescendant={isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
         autoComplete="off"
         disabled={!cityId}
-        className={cn("h-12 rounded-xl pl-12 pr-11 shadow-sm", inputClassName)}
+        className={cn("pl-10 pr-11", inputClassName)}
       />
       {value && (
         <Button
@@ -146,14 +146,15 @@ export function PredictiveCarSearch({
           className="absolute z-50 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
         >
           {showingSuggestions.map((suggestion, index) => (
-            <button
+            <Button
               key={`${suggestion.type}-${suggestion.text}`}
               id={`${listId}-${index}`}
               type="button"
               role="option"
               aria-selected={activeIndex === index}
+              variant="ghost"
               className={cn(
-                "flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm outline-none",
+                "h-auto min-h-11 w-full justify-between gap-3 whitespace-normal rounded-lg px-3 py-2 text-left text-sm",
                 activeIndex === index ? "bg-accent text-accent-foreground" : "hover:bg-accent focus-visible:bg-accent",
               )}
               onMouseDown={(event) => event.preventDefault()}
@@ -164,7 +165,7 @@ export function PredictiveCarSearch({
               <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">
                 {suggestion.type}
               </span>
-            </button>
+            </Button>
           ))}
         </div>
       )}

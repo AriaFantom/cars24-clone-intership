@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { ImagePlaceholder } from "@/components/landing/image-placeholder";
 import { formatRupees } from "@/lib/demo-cars";
 import { api, errorMessage, type Car, type PricingContext, type PricingRegion, type User } from "@/lib/api";
@@ -297,7 +298,7 @@ export function BuyCarExperience() {
             <div className="flex flex-wrap items-end gap-3">
               <label className="min-w-64 flex-1 text-sm font-medium" id="pricing-location-heading">
                 Pricing region
-                <select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={regionId}
+                <NativeSelect className="mt-1 w-full" value={regionId}
                   onChange={(event) => {
                     const value = event.target.value; setRegionId(value); setRegionConfirmed(Boolean(value));
                     setRegionSource("selected");
@@ -306,7 +307,7 @@ export function BuyCarExperience() {
                   }}>
                   <option value="">Use each listing’s region</option>
                   {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
-                </select>
+                </NativeSelect>
               </label>
               {regionSource === "ip" && !regionConfirmed && <Button type="button" onClick={() => {
                 setRegionConfirmed(true); if (regionId) localStorage.setItem("cars24.pricingRegion", regionId);
