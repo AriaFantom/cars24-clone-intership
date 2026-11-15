@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CarFront, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PredictiveCarSearch } from "@/components/marketplace/predictive-car-search";
+import { CitySelector } from "@/components/marketplace/city-selector";
+import { api, type City, type CityCatalog } from "@/lib/api";
 
 const navItems = [
   { label: "Buy used car", href: "/buy-car" },
@@ -17,10 +19,22 @@ const navItems = [
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [cities, setCities] = useState<City[]>([]);
+  const [cityId, setCityId] = useState("");
   const router = useRouter();
+  useEffect(() => {
+    api<CityCatalog>("/api/locations/cities").then((catalog) => {
+      setCities(catalog.cities);
+      const stored = localStorage.getItem("cars24.cityId") ?? "";
+      if (catalog.cities.some((city) => city.id === stored)) setCityId(stored);
+    }).catch(() => {});
+  }, []);
+  const selectCity = (city: City) => { setCityId(city.id); localStorage.setItem("cars24.cityId", city.id); localStorage.setItem("cars24.pricingRegion", city.pricingRegionId); };
   const findCars = (value: string) => {
+    if (!cityId) return;
     setMenuOpen(false);
-    router.push(value ? `/buy-car?q=${encodeURIComponent(value)}` : "/buy-car");
+    const params = new URLSearchParams({ cityId }); if (value) params.set("q", value);
+    router.push(`/buy-car?${params}`);
   };
 
   return (
@@ -36,7 +50,9 @@ export function SiteHeader() {
           </span>
           Cars24
         </Link>
+        <CitySelector cities={cities} value={cityId} onSelect={selectCity} compact />
         <PredictiveCarSearch
+          cityId={cityId}
           value={search}
           onValueChange={setSearch}
           onSubmit={findCars}
@@ -79,6 +95,7 @@ export function SiteHeader() {
           className="space-y-1 border-t border-primary-foreground/15 px-4 py-3 md:hidden"
         >
           <PredictiveCarSearch
+            cityId={cityId}
             value={search}
             onValueChange={setSearch}
             onSubmit={findCars}

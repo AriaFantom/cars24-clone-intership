@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CarFront, Home, Search, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImagePlaceholder } from "./image-placeholder";
+import { generatedImages } from "@/lib/car-images";
 
 const quickLinks = [
   { label: "Home", href: "#top", icon: Home },
@@ -20,7 +21,7 @@ export function HeroSection() {
         className="overflow-hidden bg-primary text-primary-foreground"
       >
         <div className="mx-auto grid min-h-[390px] max-w-7xl items-center gap-8 px-4 pb-20 pt-14 sm:px-6 md:grid-cols-[0.9fr_1.1fr] md:pb-28 lg:px-8">
-          <div className="max-w-lg">
+          <div className="min-w-0 max-w-lg">
             <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary-foreground/70">
               A better way to drive
             </p>
@@ -42,14 +43,18 @@ export function HeroSection() {
               </Link>
             </Button>
           </div>
-          <div className="relative h-64 md:h-[330px]">
+          <div className="relative min-w-0 aspect-video">
             <div
               className="absolute -inset-8 rounded-[4rem] border border-primary-foreground/15"
               aria-hidden="true"
             />
             <ImagePlaceholder
               label="Happy drive hero"
-              className="relative h-full rounded-[2.5rem] border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground [&_svg]:text-primary-foreground/70"
+              src={generatedImages.hero}
+              alt="Silver-blue SUV driving on a scenic road at sunrise"
+              priority
+              sizes="(max-width: 768px) 92vw, 55vw"
+              className="relative h-full min-h-0 rounded-[2.5rem] ring-1 ring-primary-foreground/20"
             />
           </div>
         </div>

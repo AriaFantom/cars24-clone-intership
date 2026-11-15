@@ -85,7 +85,9 @@ export type Car = {
   version?: number;
   publishedAtUtc?: string | null;
   location: string;
+  cityId?: string | null;
   category: string;
+  images?: string[];
   maintenance?: MaintenanceSummary | null;
   specs: {
     year: number;
@@ -125,6 +127,30 @@ export type CarSearchResponse = {
 };
 export type CarSuggestion = { text: string; type: string; highlight: string };
 export type CarSuggestionsResponse = { suggestions: CarSuggestion[]; snapshotAtUtc: string };
+export type City = {
+  id: string;
+  name: string;
+  state: string;
+  pricingRegionId: string;
+  center: { latitude: number; longitude: number };
+  aliases: string[];
+};
+export type CityCatalog = { version: string; cities: City[] };
+export type CityResolution = { status: string; city: City | null; confirmationRequired: boolean; message: string };
+export type Facility = {
+  id: string;
+  cityId: string;
+  name: string;
+  category: "platform-hub" | "pickup-point" | "service-centre";
+  address: string;
+  latitude: number;
+  longitude: number;
+  platformVerified: boolean;
+  sourceName: string;
+  sourceUrl: string;
+  importedAtUtc: string;
+  potentiallyOutdated: boolean;
+};
 export type RegionalPrice = {
   status: string;
   basePrice: number;
@@ -242,6 +268,15 @@ export type NotificationPreferences = {
   quietEnd: string;
   timeZone: string;
 };
+export type ReferralDetails = { code: string; link: string; referredByCode: string | null };
+export type WalletLedgerEntry = { id: string; type: string; amount: number; reason: string; balanceAfter: number; createdAtUtc: string };
+export type ServiceVoucher = { id: string; nameSnapshot: string; descriptionSnapshot: string; pointsCost: number; status: string; createdAtUtc: string };
+export type WalletSummary = { balance: number; spendableBalance: number; recoveryBalance: number; lifetimeEarned: number; entries: WalletLedgerEntry[]; vouchers: ServiceVoucher[] };
+export type DealCompletion = { id: string; carId: string; buyerId: string; sellerId: string; sourceType: string; sourceId: string; status: string; buyerConfirmedAtUtc: string | null; sellerConfirmedAtUtc: string | null; createdAtUtc: string; reviewNote?: string | null };
+export type EligibleDealSource = { sourceType: string; sourceId: string; carId: string; carTitle: string; role: string; description: string };
+export type ServiceCatalogItem = { id: string; name: string; description: string; pointCost: number; fulfillmentInstructions: string; enabled: boolean };
+export type ServiceCatalog = { version: string; services: ServiceCatalogItem[]; redemptionEnabled: boolean };
+export type StaffCapabilities = { isStaff: boolean; rewardsTransactionsAvailable: boolean };
 export const apiBaseUrl = baseUrl;
 export const errorMessage = (error: unknown) =>
   error instanceof Error

@@ -18,6 +18,8 @@ import {
 import { formatRupees } from "@/lib/demo-cars";
 import { MarketplaceHub } from "./marketplace-hub";
 import { revokeThisDevice } from "@/lib/push-client";
+import { ListingCityControl } from "./listing-city-control";
+import { RewardsWallet } from "./rewards-wallet";
 
 export function DashboardExperience() {
   const [user, setUser] = useState<User | null>(null);
@@ -150,6 +152,7 @@ export function DashboardExperience() {
                       <p className="mt-2 text-sm text-muted-foreground">
                         Your listing is live
                       </p>
+                      <ListingCityControl car={car} onChanged={(changed) => setCars((current) => current.map((item) => item.id === changed.id ? changed : item))} />
                     </CardContent>
                   </Card>
                 ))}
@@ -225,6 +228,7 @@ export function DashboardExperience() {
               )}
             </section>
             <MarketplaceHub user={user} myCars={cars} />
+            <RewardsWallet userId={user.id} />
           </>
         )}
       </main>

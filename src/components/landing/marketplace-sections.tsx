@@ -16,28 +16,35 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ImagePlaceholder } from "./image-placeholder";
+import { generatedImages, trendingCarImage } from "@/lib/car-images";
 
 type Tile = {
   title: string;
   subtitle?: string;
   badge?: string;
   icon?: LucideIcon;
+  image: string;
+  imageAlt: string;
 };
 
 const carCategories: Tile[] = [
-  { title: "All used cars", subtitle: "Find your next ride", icon: CarFront },
+  { title: "All used cars", subtitle: "Find your next ride", icon: CarFront, image: generatedImages.hero, imageAlt: "SUV driving on an open road" },
   {
     title: "Budget used cars",
     subtitle: "Great value, every time",
     icon: IndianRupee,
+    image: generatedImages.hatchback,
+    imageAlt: "White compact budget hatchback",
   },
   {
     title: "Premium used cars",
     subtitle: "A little more to love",
     badge: "Popular",
     icon: ShieldCheck,
+    image: generatedImages.sedan,
+    imageAlt: "Midnight-blue premium sedan",
   },
-  { title: "New cars", subtitle: "Meet the latest models", icon: CarFront },
+  { title: "New cars", subtitle: "Meet the latest models", icon: CarFront, image: generatedImages.suv, imageAlt: "Modern silver compact SUV" },
 ];
 
 const sellServices: Tile[] = [
@@ -45,14 +52,18 @@ const sellServices: Tile[] = [
     title: "Sell your car",
     subtitle: "Get a fair offer",
     icon: HeartHandshake,
+    image: generatedImages.handover,
+    imageAlt: "Car key handover at a professional inspection bay",
   },
   {
     title: "Check car valuation",
     subtitle: "Know what it is worth",
     icon: IndianRupee,
+    image: generatedImages.valuation,
+    imageAlt: "Inspector evaluating a car with professional tools",
   },
-  { title: "Scrap your car", subtitle: "An easy way to let go", icon: Wrench },
-  { title: "Exchange car", subtitle: "Move up to your next", icon: Tag },
+  { title: "Scrap your car", subtitle: "An easy way to let go", icon: Wrench, image: generatedImages.recycling, imageAlt: "Older car at an organized recycling facility" },
+  { title: "Exchange car", subtitle: "Move up to your next", icon: Tag, image: generatedImages.exchange, imageAlt: "Car key exchange beside two vehicles" },
 ];
 
 const newCars = [
@@ -110,7 +121,10 @@ function TileCard({ item, imageLabel }: { item: Tile; imageLabel: string }) {
         <ImagePlaceholder
           label={imageLabel}
           icon={item.icon}
-          className="h-36 flex-1 sm:h-40"
+          src={item.image}
+          alt={item.imageAlt}
+          fit={imageLabel === "Car photo" && item.image !== generatedImages.hero ? "contain" : "cover"}
+          className="aspect-video h-auto min-h-0 w-full"
         />
       </CardContent>
     </Card>
@@ -201,7 +215,7 @@ export function MarketplaceSections() {
                     {String(index + 1).padStart(2, "0")}
                   </span>
                 </div>
-                <ImagePlaceholder label={`${name} car`} className="h-32" />
+                <ImagePlaceholder label={`${name} car`} src={trendingCarImage(name)} alt={`Representative ${name} vehicle`} fit="contain" className="aspect-video h-auto min-h-0" />
               </CardContent>
             </Card>
           ))}

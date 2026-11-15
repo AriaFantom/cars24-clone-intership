@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage, type User } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,13 @@ export function AccountPanel({
   const [signup, setSignup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [referralCode, setReferralCode] = useState("");
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase();
+    if (fromUrl) sessionStorage.setItem("cars24:referral", fromUrl);
+    const candidate = fromUrl || sessionStorage.getItem("cars24:referral") || "";
+    if (candidate) queueMicrotask(() => { setReferralCode(candidate); setSignup(true); });
+  }, []);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -24,6 +31,7 @@ export function AccountPanel({
         `/api/users/${signup ? "signup" : "login"}`,
         { method: "POST", body: JSON.stringify(Object.fromEntries(form)) },
       );
+      if (signup) sessionStorage.removeItem("cars24:referral");
       onSignedIn(user);
     } catch (error) {
       setError(errorMessage(error));
@@ -52,6 +60,15 @@ export function AccountPanel({
                   autoComplete="name"
                 />
               </label>
+              <label className="block text-sm font-medium">
+                Referral code <span className="font-normal text-muted-foreground">(optional)</span>
+                <Input name="referralCode" value={referralCode} maxLength={32}
+                  onChange={(event) => setReferralCode(event.target.value.toUpperCase())}
+                  autoComplete="off" aria-describedby="referral-help" />
+              </label>
+              <p id="referral-help" className="text-xs text-muted-foreground">
+                You can edit or remove this code before signup. It cannot be added or changed afterward.
+              </p>
               <label className="block text-sm font-medium">
                 Phone
                 <Input

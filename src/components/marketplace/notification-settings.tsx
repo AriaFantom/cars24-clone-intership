@@ -10,6 +10,7 @@ const categories = [
   { key: "offer", label: "Private offers" },
   { key: "priceDrop", label: "Price drops" },
   { key: "message", label: "New messages" },
+  { key: "rewards", label: "Rewards and wallet" },
 ];
 
 export function NotificationSettings() {

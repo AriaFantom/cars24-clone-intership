@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { api, ApiError, errorMessage, type PricingRegion, type RegionalPrice, type User } from "@/lib/api";
+import { api, ApiError, errorMessage, type City, type CityCatalog, type RegionalPrice, type User } from "@/lib/api";
 import { AccountPanel } from "./account-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,8 +16,8 @@ export function ListingForm() {
   const [error, setError] = useState("");
   const [created, setCreated] = useState(false);
   const [automaticPricing, setAutomaticPricing] = useState(false);
-  const [regions, setRegions] = useState<PricingRegion[]>([]);
-  const [previewRegion, setPreviewRegion] = useState("");
+  const [cities, setCities] = useState<City[]>([]);
+  const [cityId, setCityId] = useState("");
   const [preview, setPreview] = useState<RegionalPrice | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -38,18 +38,19 @@ export function ListingForm() {
     };
   }, []);
   useEffect(() => {
-    api<{ regions: PricingRegion[] }>("/api/pricing/regions").then((result) => setRegions(result.regions)).catch(() => {});
+    api<CityCatalog>("/api/locations/cities").then((result) => setCities(result.cities)).catch(() => {});
   }, []);
   async function previewPrice() {
     if (!formRef.current) return;
     const values = Object.fromEntries(new FormData(formRef.current));
-    const price = Number(values.price);
+    const price = Number(values.price); const city = cities.find((item) => item.id === cityId);
     if (price < 1) { setError("Enter a base price before previewing."); return; }
+    if (!city) { setError("Choose the listing city before previewing."); return; }
     setBusy(true); setError("");
     try {
       setPreview(await api<RegionalPrice>("/api/pricing/preview", { method: "POST", body: JSON.stringify({
-        basePrice: price, brand: values.brand ?? "", model: values.model ?? "", location: values.location ?? "",
-        bodyType: values.bodyType ?? "", isOffRoad: values.isOffRoad === "on", regionId: previewRegion || null,
+        basePrice: price, brand: values.brand ?? "", model: values.model ?? "", location: city.name,
+        bodyType: values.bodyType ?? "", isOffRoad: values.isOffRoad === "on", regionId: city.pricingRegionId,
         automationEnabled: automaticPricing,
         minimumPrice: automaticPricing ? Number(values.minimumPrice) || Math.round(price * .9) : null,
         maximumPrice: automaticPricing ? Number(values.maximumPrice) || Math.round(price * 1.1) : null,
@@ -72,7 +73,8 @@ export function ListingForm() {
           model: values.model,
           variant: values.variant,
           price,
-          location: values.location,
+          location: cities.find((city) => city.id === cityId)?.name ?? "",
+          cityId,
           bodyType: values.bodyType,
           isOffRoad: values.isOffRoad === "on",
           pricingSettings: automaticPricing ? {
@@ -227,9 +229,11 @@ export function ListingForm() {
                 <option>Third or later owner</option>
               </select>
             </label>
-            <label className="block text-sm font-medium">
-              City / locality
-              <Input name="location" required maxLength={200} />
+            <label className="block text-sm font-medium">Listing city
+              <select value={cityId} onChange={(event) => { setCityId(event.target.value); setPreview(null); }} required className="mt-1 h-10 w-full rounded-md border bg-background px-2">
+                <option value="">Choose a supported city</option>{cities.map((city) => <option key={city.id} value={city.id}>{city.name}, {city.state}</option>)}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">Only the city is shown. Do not enter a private address.</span>
             </label>
             <fieldset className="space-y-3 rounded-lg border p-3">
               <label className="flex items-center gap-2 text-sm font-medium">
@@ -241,13 +245,7 @@ export function ListingForm() {
                 <label className="text-sm">Minimum price (₹)<Input name="minimumPrice" type="number" min={1} max={1000000000} placeholder="90% of base" /></label>
                 <label className="text-sm">Maximum price (₹)<Input name="maximumPrice" type="number" min={1} max={1000000000} placeholder="110% of base" /></label>
               </div>}
-              <label className="block text-sm">Preview region
-                <select value={previewRegion} onChange={(event) => { setPreviewRegion(event.target.value); setPreview(null); }}
-                  className="mt-1 h-10 w-full rounded-md border bg-background px-2">
-                  <option value="">Use listing location</option>
-                  {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
-                </select>
-              </label>
+              <p className="text-sm">Preview region: <strong>{cities.find((city) => city.id === cityId)?.name ?? "Choose a listing city"}</strong></p>
               <Button type="button" variant="outline" disabled={busy} onClick={() => void previewPrice()}>Preview recommended price</Button>
               <RegionalPricePanel pricing={preview} />
             </fieldset>

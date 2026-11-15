@@ -16,6 +16,7 @@ export function PredictiveCarSearch({
   className,
   inputClassName,
   submitOnSelect = false,
+  cityId,
 }: {
   value: string;
   onValueChange: (value: string) => void;
@@ -25,6 +26,7 @@ export function PredictiveCarSearch({
   className?: string;
   inputClassName?: string;
   submitOnSelect?: boolean;
+  cityId?: string;
 }) {
   const listId = useId();
   const requestSequence = useRef(0);
@@ -36,13 +38,13 @@ export function PredictiveCarSearch({
   useEffect(() => {
     const text = value.trim();
     const sequence = ++requestSequence.current;
-    if (text.length < 2) {
+    if (text.length < 2 || !cityId) {
       return;
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
-      api<CarSuggestionsResponse>(`/api/cars/suggestions?query=${encodeURIComponent(text)}`, {
+      api<CarSuggestionsResponse>(`/api/cars/suggestions?query=${encodeURIComponent(text)}&cityId=${encodeURIComponent(cityId)}`, {
         signal: controller.signal,
       })
         .then((response) => {
@@ -64,7 +66,7 @@ export function PredictiveCarSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [value]);
+  }, [value, cityId]);
 
   const showingSuggestions = value.trim().length >= 2 ? suggestions : [];
   const isOpen = open && showingSuggestions.length > 0;
@@ -117,6 +119,7 @@ export function PredictiveCarSearch({
         aria-controls={listId}
         aria-activedescendant={isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
         autoComplete="off"
+        disabled={!cityId}
         className={cn("h-12 rounded-xl pl-12 pr-11 shadow-sm", inputClassName)}
       />
       {value && (

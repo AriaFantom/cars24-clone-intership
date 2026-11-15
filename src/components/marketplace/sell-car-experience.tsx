@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ListingForm } from "./listing-form";
 import { ImagePlaceholder } from "@/components/landing/image-placeholder";
 import { MarketplaceNav } from "./marketplace-nav";
+import { generatedImages } from "@/lib/car-images";
 
 const steps = [
   {
@@ -40,7 +41,7 @@ export function SellCarExperience() {
       <main>
         <section className="bg-primary text-primary-foreground">
           <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:min-h-[570px] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)_350px] lg:items-center lg:gap-6 lg:px-8">
-            <div className="lg:py-10">
+            <div className="min-w-0 lg:py-10">
               <p className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-primary-foreground/70">
                 Sell your car
               </p>
@@ -58,7 +59,10 @@ export function SellCarExperience() {
             <ImagePlaceholder
               label="Car handover photo"
               icon={KeyRound}
-              className="h-60 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground lg:h-[440px] [&_svg]:text-primary-foreground/70"
+              src={generatedImages.handover}
+              alt="Customer receiving car keys at a professional vehicle center"
+              sizes="(max-width: 1024px) 92vw, 30vw"
+              className="aspect-[3/2] h-auto min-h-0 w-full ring-1 ring-primary-foreground/20"
             />
             <ListingForm />
           </div>

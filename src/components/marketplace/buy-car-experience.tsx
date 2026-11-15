@@ -21,6 +21,7 @@ import { formatRupees } from "@/lib/demo-cars";
 import { api, errorMessage, type Car, type PricingContext, type PricingRegion, type User } from "@/lib/api";
 import { BookingForm } from "./booking-form";
 import { MarketplaceNav } from "./marketplace-nav";
+import { carFallbackImage } from "@/lib/car-images";
 import { MaintenancePanel } from "./maintenance-panel";
 import { ListingActions } from "./listing-actions";
 import { RegionalPricePanel } from "./regional-price-panel";
@@ -69,9 +70,12 @@ function CarCard({
   const [saveStatus, setSaveStatus] = useState("");
   return (
     <Card id={`car-${car.id}`} className="overflow-hidden rounded-2xl py-0 shadow-sm">
-      <div className="relative h-44 bg-muted/40 p-3">
+      <div className="relative aspect-video bg-muted/40 p-3">
         <ImagePlaceholder
           label={`${car.brand} ${car.model} photo`}
+          src={carFallbackImage(car)}
+          alt={`Representative image for ${car.brand} ${car.model}`}
+          fit="contain"
           className="h-full"
         />
         <Button
