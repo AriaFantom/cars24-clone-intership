@@ -30,6 +30,9 @@ To run the API, MongoDB, and scanner in Docker, use `docker compose up --build` 
 | `GET/POST /api/conversations`, `GET/POST /api/conversations/{id}/messages` | Private chat |
 | `POST /api/conversations/{id}/attachments`, `GET /api/conversations/{id}/attachments/{fileId}` | Scanned private files |
 | `GET /api/notifications`, `GET/POST /api/notifications/preferences`, `GET /api/notifications/stream` | Inbox, choices, and live events |
+| `GET /api/rewards/referral`, `GET /api/rewards/wallet`, `GET/POST /api/rewards/deals` | Referral link, points ledger, and participant deal confirmations |
+| `GET /api/rewards/catalog`, `POST /api/rewards/vouchers` | Versioned service catalog and personal voucher requests |
+| `GET /api/staff/capabilities`, `GET/POST /api/staff/deals`, `GET/POST /api/staff/vouchers` | Server-authorized staff review and fulfillment |
 
 Create a user and a car first, then use their returned MongoDB IDs to create a booking or appointment. Dates are ISO 8601 UTC timestamps. User passwords are stored as salted PBKDF2 hashes and are never returned by the API.
 
@@ -56,3 +59,13 @@ Push starts in **simulated** mode. The API records simulated delivery separately
 The web client loads Firebase's hosted compatibility scripts only when push is enabled. Keep the Firebase project, service account, and VAPID keys together. Failed FCM requests retry; invalid registrations are removed. The worker logs structured push backlog counts and scanner readiness every minute, warning when jobs have been pending over five minutes or scanning is unavailable.
 
 Attachments require a reachable ClamAV daemon. Uploads fail closed when scanning is unavailable. JPEG, PNG, WebP, and unencrypted PDFs are accepted, up to 10 MB per file and five files per message. Stored files are accessible only to conversation participants. The worker removes unreferenced staged files after 24 hours.
+
+## Referrals and points safety
+
+The local Compose database now runs as a single-node replica set so paired rewards, reversals, redemptions, refunds, listing sale state, and audit events commit atomically. `scripts/setup-dev.ps1` preserves the existing data volume and updates the direct-run connection with `replicaSet=rs0&directConnection=true`. Back up the MongoDB volume before changing an existing production topology; production must use a transaction-capable replica set or sharded cluster. If transaction support is unavailable, the API reports rewards as unavailable and refuses all balance-changing actions while ordinary marketplace activity continues.
+
+Set `Rewards__StaffUserIds__0` (or `REWARDS_STAFF_USER_ID` in Compose) to a MongoDB user ObjectId. Staff authority is never accepted from the browser and is checked on every staff request. Staff cannot decide a deal they participate in or one that could reward them. Review notes and external verification references are required and stored in an append-only audit collection.
+
+Referral rewards are fixed at 500 points for both accounts after the referred user's first qualifying, mutually confirmed, staff-approved deal. Direct referrer–referee deals, self/overlapping identities, repeat claims, historical activity, transfers, cash withdrawal, and vehicle-price discounts are excluded. Reversals add compensating ledger entries; a negative balance becomes a recovery balance and blocks redemption until future earnings repay it.
+
+The versioned service catalog is [Rewards/catalog.v1.json](Rewards/catalog.v1.json). It intentionally contains no enabled production services. Before enabling an item, supply a stable ID, reviewed description, positive integer point cost, fulfillment instructions, and `enabled: true`. Existing vouchers retain a snapshot of those terms. The health worker reports transaction availability, pending deal reviews, voucher backlog, and wallet/ledger reconciliation discrepancies without logging private identities or referral codes.

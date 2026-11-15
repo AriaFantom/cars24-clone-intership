@@ -1,7 +1,15 @@
 name: cars24-development
 services:
+  mongodb-keygen:
+    image: alpine:3.22
+    restart: "no"
+    command: ["sh", "-c", "if [ ! -s /keyfile/keyfile ]; then head -c 756 /dev/urandom | base64 > /keyfile/keyfile; fi; chown 999:999 /keyfile/keyfile; chmod 400 /keyfile/keyfile"]
+    volumes:
+      - mongodb_keyfile:/keyfile
+
   mongodb:
     image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--keyFile", "/keyfile/keyfile"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:27018:27017"
@@ -11,6 +19,15 @@ services:
       MONGO_INITDB_DATABASE: cars24_dev
     volumes:
       - mongodb_data:/data/db
+      - mongodb_keyfile:/keyfile:ro
+    depends_on:
+      mongodb-keygen:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet -u $$MONGO_INITDB_ROOT_USERNAME -p $$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin --eval \"try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongodb:27017'}]}).ok }\" | grep 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   backend:
     build:
@@ -21,17 +38,20 @@ services:
       - "127.0.0.1:5035:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
-      - MongoSettings__ConnectionString=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
+      - MongoSettings__ConnectionString=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin&replicaSet=rs0
       - MongoSettings__DatabaseName=cars24_dev
       - Attachments__ClamAvHost=clamav
       - Pricing__GeoLiteDatabasePath=/data/geolite/GeoLite2-City.mmdb
       - Pricing__GeoLiteAccountId=${GEOLITE_ACCOUNT_ID:-}
       - Pricing__GeoLiteLicenseKey=${GEOLITE_LICENSE_KEY:-}
+      - Rewards__StaffUserIds__0=${REWARDS_STAFF_USER_ID:-}
     volumes:
       - geolite_data:/data/geolite
     depends_on:
-      - mongodb
-      - clamav
+      mongodb:
+        condition: service_healthy
+      clamav:
+        condition: service_started
 
   clamav:
     image: clamav/clamav:stable
@@ -43,5 +63,6 @@ services:
 
 volumes:
   mongodb_data:
+  mongodb_keyfile:
   clamav_data:
   geolite_data:

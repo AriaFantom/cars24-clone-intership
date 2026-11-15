@@ -29,6 +29,7 @@ public sealed class Car
     [Range(0, long.MaxValue)] public long Price { get; set; }
     [Range(0, long.MaxValue)] public long? Emi { get; set; }
     [Required] public string Location { get; set; } = string.Empty;
+    public string? CityId { get; set; }
     public string Category { get; set; } = string.Empty;
     public string BodyType { get; set; } = string.Empty;
     public bool? IsOffRoad { get; set; }
@@ -39,6 +40,9 @@ public sealed class Car
     public List<string> Highlights { get; set; } = [];
     public DateTime? PublishedAtUtc { get; set; }
     public int Version { get; set; }
+    public bool IsSold { get; set; }
+    public DateTime? SoldAtUtc { get; set; }
+    public string? ApprovedDealId { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public List<PendingNotice> PendingNotices { get; set; } = [];
     [BsonIgnore]
     public backend.Services.MaintenanceSummary? Maintenance { get; set; }

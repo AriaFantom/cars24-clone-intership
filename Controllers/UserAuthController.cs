@@ -15,7 +15,7 @@ namespace backend.Controllers;
 
 [ApiController]
 [Route("api/users")]
-public sealed class UserAuthController(UserService users) : ControllerBase
+public sealed class UserAuthController(UserService users, RewardsService rewards) : ControllerBase
 {
     [HttpGet("{id}")]
     [Authorize]
@@ -39,16 +39,25 @@ public sealed class UserAuthController(UserService users) : ControllerBase
         {
             FullName = request.FullName.Trim(), Email = email,
             NormalizedEmail = UserService.NormalizeEmail(email),
-            Phone = request.Phone.Trim(), PasswordHash = PasswordHasher.Hash(request.Password)
+            Phone = request.Phone.Trim(), NormalizedPhone = UserService.NormalizePhone(request.Phone),
+            PasswordHash = PasswordHasher.Hash(request.Password)
         };
 
         try
         {
-            await users.CreateAsync(user, cancellationToken);
+            await rewards.RegisterAsync(user, request.ReferralCode, cancellationToken);
         }
         catch (MongoWriteException exception) when (exception.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
             return Conflict(new { message = "Email is already registered." });
+        }
+        catch (ArgumentException exception) when (exception.ParamName == "referralCode")
+        {
+            return BadRequest(new { message = exception.Message, field = "referralCode" });
+        }
+        catch (RewardsUnavailableException exception)
+        {
+            return StatusCode(503, new { message = exception.Message, field = "referralCode" });
         }
 
         await SignIn(user);
@@ -97,6 +106,7 @@ public sealed class SignupRequest
     [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = string.Empty;
     [Required, StringLength(128, MinimumLength = 12)] public string Password { get; set; } = string.Empty;
     [Required, Phone, StringLength(30)] public string Phone { get; set; } = string.Empty;
+    [StringLength(32)] public string? ReferralCode { get; set; }
 }
 
 public sealed class LoginRequest

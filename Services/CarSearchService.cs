@@ -33,8 +33,9 @@ public sealed class CarSearchService(
             throw new CarSearchValidationException("Search can contain at most eight words.");
 
         var filters = SearchFilters.From(request);
-        var evaluated = new List<EvaluatedCar>(snapshot.Cars.Length);
-        foreach (var entry in snapshot.Cars)
+        var cityCars = snapshot.Cars.Where(x => string.Equals(x.CityId, request.CityId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var evaluated = new List<EvaluatedCar>(cityCars.Length);
+        foreach (var entry in cityCars)
         {
             var keyword = SearchText.Match(query, queryTokens, entry.SearchText, entry.Tokens);
             if (!keyword.IsMatch || !filters.MatchesStrictAttributes(entry)) continue;
@@ -78,7 +79,7 @@ public sealed class CarSearchService(
 
         var response = new CarSearchResponse(
             page.Select(ToResult).ToArray(), similar.Select(ToResult).ToArray(), total,
-            safePage, request.PageSize, totalPages, request.Sort, snapshot.Facets,
+            safePage, request.PageSize, totalPages, request.Sort, BuildFacets(cityCars),
             snapshot.CreatedAtUtc, RankingVersion);
         logger.LogInformation("Car search completed in {DurationMs} ms using a {SnapshotAgeMs} ms snapshot; {Count} exact matches",
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
@@ -86,7 +87,7 @@ public sealed class CarSearchService(
         return response;
     }
 
-    public async Task<CarSuggestionsResponse> SuggestionsAsync(string query, CancellationToken ct)
+    public async Task<CarSuggestionsResponse> SuggestionsAsync(string query, string cityId, CancellationToken ct)
     {
         var normalized = SearchText.Normalize(query);
         if (normalized.Length < 2) return new([], clock.GetUtcNow().UtcDateTime);
@@ -95,7 +96,8 @@ public sealed class CarSearchService(
         var started = Stopwatch.GetTimestamp();
         var snapshot = await GetSnapshotAsync(ct);
         var tokens = SearchText.Tokens(normalized);
-        var suggestions = snapshot.Suggestions
+        var suggestions = BuildSuggestions(snapshot.Cars.Where(x =>
+                string.Equals(x.CityId, cityId, StringComparison.OrdinalIgnoreCase)).ToArray())
             .Select(x => (Suggestion: x, Match: SearchText.Match(normalized, tokens, x.Normalized, x.Tokens)))
             .Where(x => x.Match.IsMatch)
             .OrderByDescending(x => x.Match.Tier)
@@ -157,7 +159,7 @@ public sealed class CarSearchService(
 
     private async Task<SearchSnapshot> BuildSnapshotAsync(DateTime createdAtUtc, CancellationToken ct)
     {
-        var carsTask = store.Cars.Find(Builders<Car>.Filter.Empty).ToListAsync(ct);
+        var carsTask = store.Cars.Find(x => !x.IsSold).ToListAsync(ct);
         var saversTask = store.SavedCars.Find(Builders<SavedCar>.Filter.Empty)
             .Project(x => new SaverProjection { CarId = x.CarId, UserId = x.UserId }).ToListAsync(ct);
         await Task.WhenAll(carsTask, saversTask);
@@ -175,7 +177,7 @@ public sealed class CarSearchService(
                 SearchText.Normalize(car.Brand), SearchText.Normalize(car.Model),
                 SearchText.Normalize(car.Specs.Fuel), SearchText.Normalize(car.Specs.Transmission),
                 SearchText.Normalize(classification.BodyType), classification.BodyType, SearchText.Normalize(car.Specs.Owner),
-                SearchText.Normalize(car.Location), SearchText.Normalize(car.Category),
+                SearchText.Normalize(car.Location), SearchText.Normalize(car.Category), car.CityId ?? "",
                 popularity, published);
         }).ToArray();
         var suggestions = BuildSuggestions(entries);
@@ -251,7 +253,7 @@ public sealed class CarSearchService(
     private static Car Clone(Car source) => new()
     {
         Id = source.Id, Title = source.Title, Brand = source.Brand, Model = source.Model,
-        Variant = source.Variant, Price = source.Price, Emi = source.Emi, Location = source.Location,
+        Variant = source.Variant, Price = source.Price, Emi = source.Emi, Location = source.Location, CityId = source.CityId,
         Category = source.Category, BodyType = source.BodyType, IsOffRoad = source.IsOffRoad,
         PricingSettings = source.PricingSettings, PublishedAtUtc = source.PublishedAtUtc, Version = source.Version,
         Specs = new CarSpecs { Year = source.Specs.Year, Km = source.Specs.Km, Fuel = source.Specs.Fuel,
@@ -271,7 +273,7 @@ public sealed class CarSearchService(
 
 internal sealed record CarSearchEntry(Car Car, string SearchText, string[] Tokens, string Brand,
     string Model, string Fuel, string Transmission, string BodyType, string BodyTypeDisplay,
-    string Owner, string Location, string Category, int Popularity, DateTime PublishedAtUtc);
+    string Owner, string Location, string Category, string CityId, int Popularity, DateTime PublishedAtUtc);
 
 public sealed class SearchSnapshotWorker(CarSearchService search, ILogger<SearchSnapshotWorker> logger) : BackgroundService
 {

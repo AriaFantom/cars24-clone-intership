@@ -15,6 +15,9 @@
     <None Update=".env;.env.*" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <Content Include="Maintenance/catalog.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Pricing/rules.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Locations/cities.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Locations/facilities.v1.geojson" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Rewards/catalog.v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

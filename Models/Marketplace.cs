@@ -89,11 +89,11 @@ public sealed class NotificationPreferences
     [BsonId] public string UserId { get; set; } = "";
     public Dictionary<string, bool> InApp { get; set; } = new()
     {
-        ["appointment"] = true, ["offer"] = true, ["priceDrop"] = true, ["message"] = true
+        ["appointment"] = true, ["offer"] = true, ["priceDrop"] = true, ["message"] = true, ["rewards"] = true
     };
     public Dictionary<string, bool> Push { get; set; } = new()
     {
-        ["appointment"] = false, ["offer"] = false, ["priceDrop"] = false, ["message"] = false
+        ["appointment"] = false, ["offer"] = false, ["priceDrop"] = false, ["message"] = false, ["rewards"] = false
     };
     public bool PushPaused { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public DateTime PushResumedAtUtc { get; set; } = DateTime.MinValue;

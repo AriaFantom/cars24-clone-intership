@@ -12,27 +12,37 @@ namespace backend.Controllers;
 [Route("api/cars")]
 public sealed class CarsController(CarService cars, MaintenanceEstimateService maintenance,
     RegionalPricingService pricing, CarSearchService search, TimeProvider clock,
-    ILogger<CarsController> logger) : ControllerBase
+    LocationService locations, ILogger<CarsController> logger) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<List<Car>>> GetAll([FromQuery] string? regionId, CancellationToken cancellationToken)
+    public async Task<ActionResult<List<Car>>> GetAll([FromQuery] string? regionId, [FromQuery] string? cityId, CancellationToken cancellationToken)
     {
         if (regionId is not null && !pricing.IsValidRegion(regionId)) return BadRequest("Invalid region ID.");
         var result = await cars.GetAllAsync(cancellationToken);
+        if (cityId is not null)
+        {
+            if (locations.Find(cityId) is null) return BadRequest("Invalid city ID.");
+            result = result.Where(x => string.Equals(x.CityId, cityId, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
         foreach (var car in result) await AddEnrichment(car, regionId, cancellationToken);
         return Ok(result);
     }
 
     [HttpGet("summaries")]
-    public async Task<IActionResult> GetSummaries([FromQuery] string? regionId, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetSummaries([FromQuery] string? regionId, [FromQuery] string? cityId, CancellationToken cancellationToken)
     {
         if (regionId is not null && !pricing.IsValidRegion(regionId)) return BadRequest("Invalid region ID.");
         var all = await cars.GetAllAsync(cancellationToken);
+        if (cityId is not null)
+        {
+            if (locations.Find(cityId) is null) return BadRequest("Invalid city ID.");
+            all = all.Where(x => string.Equals(x.CityId, cityId, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
         foreach (var car in all) await AddEnrichment(car, regionId, cancellationToken);
         var result = all.Select(car => new
         {
             car.Id, car.Title, car.Brand, car.Model, car.Variant, car.Price, car.Emi,
-            car.Location, car.Category, car.Specs.Year, car.Specs.Km, car.Specs.Fuel,
+            car.Location, car.CityId, car.Category, car.Specs.Year, car.Specs.Km, car.Specs.Fuel,
             car.Specs.Transmission, car.Specs.Owner,
             Image = car.Images.FirstOrDefault(),
             car.Maintenance, car.Pricing
@@ -43,6 +53,12 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
     [HttpGet("search")]
     public async Task<IActionResult> Search([FromQuery] CarSearchRequest request, CancellationToken cancellationToken)
     {
+        var city = locations.Find(request.CityId);
+        if (city is null) return BadRequest(new { message = "Choose a supported city before searching." });
+        if (request.RegionId is not null && !request.RegionId.Equals(city.PricingRegionId, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "The pricing region must match the selected discovery city." });
+        request.CityId = city.Id;
+        request.RegionId = city.PricingRegionId;
         if (request.RegionId is not null && !pricing.IsValidRegion(request.RegionId))
             return BadRequest(new { message = "Invalid region ID." });
         if (request.Query?.Length > 120)
@@ -71,11 +87,13 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
 
     [HttpGet("suggestions")]
     public async Task<IActionResult> Suggestions([FromQuery, StringLength(120)] string query,
-        CancellationToken cancellationToken)
+        [FromQuery] string? cityId, CancellationToken cancellationToken)
     {
+        var city = locations.Find(cityId);
+        if (city is null) return BadRequest(new { message = "Choose a supported city before searching." });
         if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2)
             return Ok(new CarSuggestionsResponse([], DateTime.UtcNow));
-        try { return Ok(await search.SuggestionsAsync(query, cancellationToken)); }
+        try { return Ok(await search.SuggestionsAsync(query, city.Id, cancellationToken)); }
         catch (CarSearchValidationException error) { return BadRequest(new { message = error.Message }); }
         catch (SearchSnapshotUnavailableException error)
         {
@@ -113,6 +131,8 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
     [Authorize]
     public async Task<IActionResult> Create([FromBody] CreateCarRequest request, CancellationToken cancellationToken)
     {
+        var city = locations.Find(request.CityId);
+        if (city is null) return BadRequest("Choose a supported listing city.");
         if (!PricingSettingsInput.IsSupportedBodyType(request.BodyType))
             return BadRequest("Unsupported body type.");
         if (request.PricingSettings?.Enabled == true &&
@@ -124,7 +144,7 @@ public sealed class CarsController(CarService cars, MaintenanceEstimateService m
             SellerId = User.UserId(),
             Title = request.Title.Trim(), Brand = request.Brand.Trim(), Model = request.Model.Trim(),
             Variant = request.Variant.Trim(), Price = request.Price, Emi = request.Emi,
-            Location = request.Location.Trim(), Category = "Direct seller",
+            Location = city.Name, CityId = city.Id, Category = "Direct seller",
             BodyType = request.BodyType.Trim(), IsOffRoad = request.IsOffRoad,
             PricingSettings = CreatePricingSettings(request.Price, request.PricingSettings),
             Specs = request.Specs, Images = request.Images, Features = request.Features,
@@ -180,7 +200,8 @@ public sealed class CreateCarRequest
     [StringLength(100)] public string Variant { get; set; } = string.Empty;
     [Range(1, 1000000000)] public long Price { get; set; }
     [Range(0, long.MaxValue)] public long? Emi { get; set; }
-    [Required, StringLength(200)] public string Location { get; set; } = string.Empty;
+    [StringLength(200)] public string Location { get; set; } = string.Empty;
+    [Required, StringLength(80)] public string CityId { get; set; } = string.Empty;
     [StringLength(50)] public string Category { get; set; } = string.Empty;
     [StringLength(30)] public string BodyType { get; set; } = string.Empty;
     public bool? IsOffRoad { get; set; }

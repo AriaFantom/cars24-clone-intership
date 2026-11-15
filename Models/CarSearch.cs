@@ -24,6 +24,7 @@ public sealed class CarSearchRequest
     [Range(1, int.MaxValue)] public int Page { get; set; } = 1;
     [Range(1, 48)] public int PageSize { get; set; } = 24;
     public string? RegionId { get; set; }
+    public string? CityId { get; set; }
 }
 
 public sealed record CarSearchItem(Car Car, double Score, string MatchTier,

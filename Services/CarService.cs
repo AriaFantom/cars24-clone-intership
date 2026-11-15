@@ -8,7 +8,7 @@ public sealed class CarService(IMongoDatabase database)
     private readonly IMongoCollection<Car> _cars = database.GetCollection<Car>("Cars");
 
     public Task<List<Car>> GetAllAsync(CancellationToken cancellationToken) =>
-        _cars.Find(Builders<Car>.Filter.Empty).ToListAsync(cancellationToken);
+        _cars.Find(car => !car.IsSold).ToListAsync(cancellationToken);
 
     public Task<List<Car>> GetBySellerAsync(string sellerId, CancellationToken cancellationToken) =>
         _cars.Find(car => car.SellerId == sellerId).ToListAsync(cancellationToken);

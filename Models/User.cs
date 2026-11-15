@@ -12,6 +12,8 @@ public sealed class User
     public string Email { get; set; } = string.Empty;
     public string NormalizedEmail { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
+    public string NormalizedPhone { get; set; } = string.Empty;
+    public string? ReferralCode { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string PasswordHash { get; set; } = string.Empty;
 }

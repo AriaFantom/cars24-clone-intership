@@ -13,7 +13,7 @@ namespace backend.Controllers;
 [ApiController, Authorize, Route("api/marketplace")]
 public sealed class MarketplaceController(MarketplaceStore store, UserService users,
     RegionalPricingService pricing, PricingQuoteService quotes, SavedPriceService savedPrices,
-    CarSearchService search) : ControllerBase
+    CarSearchService search, LocationService locations) : ControllerBase
 {
     [HttpGet("saved-cars")]
     public async Task<IActionResult> SavedCars(CancellationToken ct) =>
@@ -92,6 +92,25 @@ public sealed class MarketplaceController(MarketplaceStore store, UserService us
             new FindOneAndUpdateOptions<Car> { ReturnDocument = ReturnDocument.After }, ct);
         if (changed is null) return Conflict(new { message = "The listing changed. Reload and retry." });
         await savedPrices.RefreshCarAsync(changed, true, ct);
+        search.Invalidate();
+        return Ok(changed);
+    }
+
+    [HttpPost("cars/{carId}/location")]
+    public async Task<IActionResult> ChangeLocation(string carId, [FromBody] ListingLocationRequest request, CancellationToken ct)
+    {
+        if (!ObjectId.TryParse(carId, out _)) return BadRequest("Invalid car ID.");
+        var city = locations.Find(request.CityId);
+        if (city is null) return BadRequest(new { message = "Choose a supported listing city." });
+        var car = await store.Cars.Find(x => x.Id == carId && x.SellerId == User.UserId()).FirstOrDefaultAsync(ct);
+        if (car is null) return NotFound();
+        if (string.Equals(car.CityId, city.Id, StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { message = "The listing is already in that city." });
+        var changed = await store.Cars.FindOneAndUpdateAsync(
+            x => x.Id == carId && x.SellerId == User.UserId() && x.Version == car.Version,
+            Builders<Car>.Update.Set(x => x.CityId, city.Id).Set(x => x.Location, city.Name).Inc(x => x.Version, 1),
+            new FindOneAndUpdateOptions<Car> { ReturnDocument = ReturnDocument.After }, ct);
+        if (changed is null) return Conflict(new { message = "The listing changed. Reload and retry." });
         search.Invalidate();
         return Ok(changed);
     }
@@ -191,3 +210,7 @@ public sealed class OfferRequest : AmountRequest
     [Required] public string QuoteToken { get; set; } = "";
 }
 public sealed class SaveCarRequest { public string? RegionId { get; set; } }
+public sealed class ListingLocationRequest
+{
+    [Required, StringLength(80)] public string CityId { get; set; } = "";
+}

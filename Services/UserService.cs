@@ -29,5 +29,14 @@ public sealed class UserService
         await _users.InsertOneAsync(user, cancellationToken: cancellationToken);
     }
 
+    public async Task<User?> GetByReferralCodeAsync(string code, CancellationToken cancellationToken) =>
+        await _users.Find(user => user.ReferralCode == NormalizeReferralCode(code)).FirstOrDefaultAsync(cancellationToken);
+
+    public Task EnsureIndexesAsync() => _ensureEmailIndex.Value;
+
+    public IMongoCollection<User> Collection => _users;
+
     public static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
+    public static string NormalizePhone(string phone) => string.Concat(phone.Where(char.IsDigit));
+    public static string NormalizeReferralCode(string code) => code.Trim().ToUpperInvariant();
 }

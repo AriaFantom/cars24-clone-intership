@@ -43,6 +43,10 @@ builder.Services.AddSingleton<RegionalPricingService>();
 builder.Services.AddSingleton<PricingQuoteService>();
 builder.Services.AddSingleton<SavedPriceService>();
 builder.Services.AddSingleton<CarSearchService>();
+builder.Services.AddSingleton<LocationService>();
+builder.Services.AddSingleton<StaffAccessService>();
+builder.Services.AddSingleton<ServiceCatalogProvider>();
+builder.Services.AddSingleton<RewardsService>();
 builder.Services.AddHttpClient("fuel-prices", client =>
 {
     client.BaseAddress = new Uri("https://api.apimitra.in/");
@@ -60,6 +64,8 @@ builder.Services.AddHostedService<NotificationPipeline>();
 builder.Services.AddHostedService<RegionalPriceRefreshWorker>();
 builder.Services.AddHostedService<GeoLiteUpdateWorker>();
 builder.Services.AddHostedService<SearchSnapshotWorker>();
+builder.Services.AddHostedService<LocationDataInitializer>();
+builder.Services.AddHostedService<RewardsHealthWorker>();
 
 var app = builder.Build();
 

@@ -14,7 +14,7 @@ namespace backend.Controllers;
 [ApiController, Authorize, Route("api/notifications")]
 public sealed class NotificationsController(MarketplaceStore store, IConfiguration configuration) : ControllerBase
 {
-    private static readonly string[] Categories = ["appointment", "offer", "priceDrop", "message"];
+    private static readonly string[] Categories = ["appointment", "offer", "priceDrop", "message", "rewards"];
 
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] string? before, CancellationToken ct)

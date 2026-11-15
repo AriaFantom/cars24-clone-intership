@@ -15,10 +15,11 @@ if (!$settings.MONGO_USERNAME -or !$settings.MONGO_PASSWORD) { throw 'The .env f
 $username = [Uri]::EscapeDataString($settings.MONGO_USERNAME)
 $password = [Uri]::EscapeDataString($settings.MONGO_PASSWORD)
 $localPath = Join-Path $backendPath 'appsettings.Local.json'
-if (!(Test-Path -LiteralPath $localPath)) {
-    @{ MongoSettings = @{ ConnectionString = "mongodb://${username}:${password}@localhost:27018/?authSource=admin"; DatabaseName = 'cars24_dev' } } |
-        ConvertTo-Json | Set-Content -LiteralPath $localPath -Encoding utf8
-}
+$localSettings = if (Test-Path -LiteralPath $localPath) { Get-Content -Raw -LiteralPath $localPath | ConvertFrom-Json -AsHashtable } else { @{} }
+if (!$localSettings.MongoSettings) { $localSettings.MongoSettings = @{} }
+$localSettings.MongoSettings.ConnectionString = "mongodb://${username}:${password}@localhost:27018/?authSource=admin&replicaSet=rs0&directConnection=true"
+$localSettings.MongoSettings.DatabaseName = 'cars24_dev'
+$localSettings | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $localPath -Encoding utf8
 $frontendEnvironment = Join-Path (Split-Path -Parent $backendPath) 'frontend/.env.local'
 if (!(Test-Path -LiteralPath $frontendEnvironment)) {
     'NEXT_PUBLIC_API_URL=http://localhost:5035' | Set-Content -LiteralPath $frontendEnvironment -Encoding utf8

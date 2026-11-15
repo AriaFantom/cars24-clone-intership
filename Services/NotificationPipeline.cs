@@ -56,6 +56,8 @@ public sealed class NotificationPipeline(MarketplaceStore store, FcmSender sende
         await MaterializeAsync(store.Cars, x => x.PendingNotices, ct);
         await MaterializeAsync(store.Messages, x => x.PendingNotices, ct);
         await MaterializeAsync(store.SavedCars, x => x.PendingNotices, ct);
+        await MaterializeAsync(store.DealCompletions, x => x.PendingNotices, ct);
+        await MaterializeAsync(store.Vouchers, x => x.PendingNotices, ct);
         await CleanupUploadsAsync(ct);
         var unprepared = await store.Notifications.Find(x => !x.PushPrepared).Limit(100).ToListAsync(ct);
         foreach (var notification in unprepared)

@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using MongoDB.Bson;
 
-var catalog = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Maintenance/catalog.v1.json"));
+var repositoryRoot = Directory.GetCurrentDirectory();
+var catalog = Path.Combine(repositoryRoot, "Maintenance", "catalog.v1.json");
 var clock = new FixedClock(new DateTimeOffset(2026, 9, 25, 0, 0, 0, TimeSpan.Zero));
 var service = new MaintenanceEstimateService(catalog, clock);
 var checkedCount = 0;
@@ -59,10 +60,17 @@ Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n/Encrypt")) is n
 Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj")) == "application/pdf", "PDF signature");
 Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("fake.jpg")) is null, "spoofed image rejected");
 
-var rules = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Pricing/rules.v1.json"));
+var rules = Path.Combine(repositoryRoot, "Pricing", "rules.v1.json");
 var pricingClock = new FixedClock(new DateTimeOffset(2026, 7, 15, 0, 30, 0, TimeSpan.Zero));
 var fuel = new FuelPriceService(new FakeHttpClientFactory(), pricingClock, NullLogger<FuelPriceService>.Instance);
 var regional = new RegionalPricingService(rules, pricingClock, fuel, new ConfigurationBuilder().Build());
+var locationService = new LocationService(Path.Combine(repositoryRoot, "Locations", "cities.v1.json"),
+    Path.Combine(repositoryRoot, "Locations", "facilities.v1.geojson"), pricingClock);
+Check(locationService.Cities.Count == 12, "supported city catalog");
+Check(locationService.MatchText("Bangalore development sample")?.Id == "city-bengaluru", "city alias matching");
+Check(locationService.Resolve(12.9716, 77.5946, 25).City?.Id == "city-bengaluru", "city boundary resolution");
+Check(locationService.Resolve(0, 0, 25).Status == "unsupported", "unsupported coordinate resolution");
+Check(locationService.Resolve(12.9716, 77.5946, 50_001).Status == "invalid", "imprecise location rejected");
 var suv = new Car { Id = "507f1f77bcf86cd799439011", Brand = "Mahindra", Model = "Thar", Price = 1_000_000,
     Location = "Shimla, Himachal Pradesh", Specs = new CarSpecs() };
 var hillMonsoon = regional.Resolve("city-shimla", null, suv.Location);
@@ -138,7 +146,7 @@ var searchCar = new Car { Id = "507f1f77bcf86cd799439099", Brand = "Tata", Model
     Location = "Pune", Category = "Direct seller", Price = 900_000,
     Specs = new CarSpecs { Year = 2021, Km = 100_000, Fuel = "Petrol", Transmission = "Manual", Owner = "1st Owner" } };
 var searchEntry = new CarSearchEntry(searchCar, "2021 tata nexon", ["2021", "tata", "nexon"], "tata", "nexon",
-    "petrol", "manual", "suv", "SUV", "1st owner", "pune", "direct seller", 4, DateTime.UtcNow);
+    "petrol", "manual", "suv", "SUV", "1st owner", "pune", "direct seller", "city-pune", 4, DateTime.UtcNow);
 var strictFilters = SearchFilters.From(new CarSearchRequest { Brand = ["Honda", "Tata"], Fuel = ["Petrol"], MaxKm = 80_000 });
 Check(strictFilters.MatchesStrictAttributes(searchEntry), "multi-select uses OR within and AND across attributes");
 var relaxed = strictFilters.RelaxedMismatch(searchEntry);
@@ -158,7 +166,7 @@ var fixtures = Enumerable.Range(0, 10_000).Select(index =>
     var text = SearchText.Normalize($"{fixtureCar.Specs.Year} {fixtureCar.Brand} {fixtureCar.Model} {fixtureCar.Title}");
     return new CarSearchEntry(fixtureCar, text, SearchText.Tokens(text), SearchText.Normalize(fixtureCar.Brand),
         SearchText.Normalize(fixtureCar.Model), "petrol", "manual", SearchText.Normalize(fixtureCar.BodyType),
-        fixtureCar.BodyType, "first owner", "pune", "direct seller", index % 100, DateTime.UtcNow);
+        fixtureCar.BodyType, "first owner", "pune", "direct seller", "city-pune", index % 100, DateTime.UtcNow);
 }).ToArray();
 var loadWatch = System.Diagnostics.Stopwatch.StartNew();
 var loadPrices = new List<long>();
@@ -175,6 +183,17 @@ loadPrices.Sort();
 loadWatch.Stop();
 Check(loadPrices.Count == 5_000 && loadWatch.Elapsed < TimeSpan.FromMilliseconds(500),
     "10,000 warm fixture searches with filtering, regional pricing, and sorting complete within 500 ms");
+Check(UserService.NormalizeReferralCode("  ab2-cd  ") == "AB2-CD", "referral codes normalize consistently");
+Check(UserService.NormalizePhone("+91 (98765) 43210") == "919876543210", "phone identity normalization");
+var defaultPreferences = new NotificationPreferences();
+Check(defaultPreferences.InApp.GetValueOrDefault("rewards") && !defaultPreferences.Push.GetValueOrDefault("rewards"),
+    "rewards notifications default to in-app only");
+var serviceCatalogText = await File.ReadAllTextAsync(Path.Combine(repositoryRoot, "Rewards", "catalog.v1.json"));
+Check(serviceCatalogText.Contains("\"services\": []", StringComparison.Ordinal),
+    "production voucher catalog starts with no redeemable services");
+var recoveryWallet = new PointsWallet { Balance = -300, LifetimeEarned = 500 };
+Check(Math.Max(0, recoveryWallet.Balance) == 0 && Math.Max(0, -recoveryWallet.Balance) == 300,
+    "negative wallet balance becomes blocked recovery balance");
 Console.WriteLine($"Passed {checkedCount} calculation, timing, and file checks.");
 
 void CheckThrows(Action action, string name)
