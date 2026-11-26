@@ -70,7 +70,8 @@ public sealed class RegionalPricingService
         var result = Calculate(car, region);
         var option = region.Id is null ? null : Regions.FirstOrDefault(x => x.Id == region.Id);
         var regionRule = option is null ? null : _rules.Regions.FirstOrDefault(x => x.Id == option.ParentRegionId);
-        result.Fuel = regionRule is null ? null : await _fuel.GetAsync(regionRule, ct);
+        var city = option?.IsCity == true ? _rules.CityOverrides.First(x => CityId(x.Name) == option.Id).Name : null;
+        result.Fuel = regionRule is null ? null : await _fuel.GetAsync(regionRule, city, ct);
         return result;
     }
 
@@ -222,42 +223,126 @@ public sealed class ModelClassification
 
 public sealed class FuelPriceService(IHttpClientFactory clients, TimeProvider clock, ILogger<FuelPriceService> logger)
 {
-    private readonly ConcurrentDictionary<string, (DateOnly Day, FuelMarketContext? Value)> _cache = new();
-    public async Task<FuelMarketContext?> GetAsync(PricingRegion region, CancellationToken ct)
+    private sealed record CachedFuel(DateTimeOffset RefreshAt, FuelMarketContext? State,
+        IReadOnlyDictionary<string, FuelMarketContext> Cities);
+
+    private readonly ConcurrentDictionary<string, CachedFuel> _cache = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _refreshLocks = new();
+
+    public async Task<FuelMarketContext?> GetAsync(PricingRegion region, string? city, CancellationToken ct)
     {
-        var day = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        if (_cache.TryGetValue(region.Id, out var cached) && cached.Day == day) return cached.Value;
+        var now = clock.GetUtcNow();
+        if (!_cache.TryGetValue(region.Id, out var cached) || cached.RefreshAt <= now)
+        {
+            var gate = _refreshLocks.GetOrAdd(region.Id, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(ct);
+            try
+            {
+                now = clock.GetUtcNow();
+                if (!_cache.TryGetValue(region.Id, out cached) || cached.RefreshAt <= now)
+                    _cache[region.Id] = cached = await RefreshAsync(region, cached, now, ct);
+            }
+            finally { gate.Release(); }
+        }
+
+        var local = city is not null && cached.Cities.TryGetValue(FuelCityKey(city), out var observation)
+            ? observation with { LocationName = city }
+            : null;
+        if (local is not null && IsFresh(local, now)) return local;
+        var best = cached.State is not null && IsFresh(cached.State, now) ? cached.State : local ?? cached.State;
+        return best is null ? null : best with { Stale = !IsFresh(best, now) };
+    }
+
+    private async Task<CachedFuel> RefreshAsync(PricingRegion region, CachedFuel? previous, DateTimeOffset now,
+        CancellationToken ct)
+    {
         try
         {
-            var client = clients.CreateClient("fuel-prices");
+            using var client = clients.CreateClient("fuel-prices");
             using var response = await client.GetAsync("fuel?state=" + Uri.EscapeDataString(region.Name), ct);
-            response.EnsureSuccessStatusCode();
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            var root = json.RootElement;
-            var node = root.TryGetProperty("price", out var price) ? price :
-                root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0 ? data[0] : default;
-            if (node.ValueKind != JsonValueKind.Object) throw new JsonException("Fuel response has no price object.");
-            var updated = ReadDate(root, "fetched_at") ?? ReadDate(node, "updated_at");
-            var value = new FuelMarketContext
+            var nextDay = new DateTimeOffset(now.UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return new(nextDay, null, new Dictionary<string, FuelMarketContext>());
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                PetrolPrice = ReadPrice(node, "petrol"), DieselPrice = ReadPrice(node, "diesel"),
-                SourceUpdatedAtUtc = updated,
-                Stale = updated is null || clock.GetUtcNow().UtcDateTime - updated.Value > TimeSpan.FromHours(48)
-            };
-            _cache[region.Id] = (day, value);
-            return value;
+                var retry = response.Headers.RetryAfter?.Date ??
+                    now.Add(response.Headers.RetryAfter?.Delta ?? TimeSpan.FromHours(1));
+                return CarryForward(previous, retry > now ? retry : now.AddMinutes(10));
+            }
+            response.EnsureSuccessStatusCode();
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new JsonException("Expected a fuel response object.");
+
+            var result = root;
+            if (root.TryGetProperty("data", out var data))
+            {
+                if (data.ValueKind == JsonValueKind.Object) result = data;
+                else if (data.ValueKind == JsonValueKind.Array && data.GetArrayLength() == 1 &&
+                    data[0].ValueKind == JsonValueKind.Object) result = data[0];
+            }
+            var price = result.TryGetProperty("price", out var statePrice) ? statePrice : result;
+            var state = ReadObservation(price, region.Name, "state",
+                ReadDate(result, "updated_at") ?? ReadDate(root, "updated_at"));
+            var cities = new Dictionary<string, FuelMarketContext>(StringComparer.OrdinalIgnoreCase);
+            if (result.TryGetProperty("cities", out var locations) && locations.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var location in locations.EnumerateArray())
+                {
+                    if (location.ValueKind != JsonValueKind.Object ||
+                        !location.TryGetProperty("location", out var name) || name.ValueKind != JsonValueKind.String ||
+                        string.IsNullOrWhiteSpace(name.GetString())) continue;
+                    var city = name.GetString()!;
+                    var observed = ReadObservation(location, city, "city");
+                    if (observed is not null) cities.TryAdd(FuelCityKey(city), observed);
+                }
+            }
+            if (state is null && cities.Count == 0) throw new JsonException("Fuel response has no valid prices.");
+            return new(nextDay, state, cities);
         }
-        catch (Exception error) when (error is HttpRequestException or JsonException or TaskCanceledException)
+        catch (Exception error) when (!ct.IsCancellationRequested &&
+            error is (HttpRequestException or JsonException or TaskCanceledException))
         {
             logger.LogWarning("Fuel price refresh failed for region {RegionId}: {ErrorType}", region.Id, error.GetType().Name);
-            _cache[region.Id] = (day, null);
-            return null;
+            return CarryForward(previous, now.AddMinutes(10));
         }
     }
+
+    private static CachedFuel CarryForward(CachedFuel? previous, DateTimeOffset retryAt) =>
+        previous is null ? new(retryAt, null, new Dictionary<string, FuelMarketContext>()) :
+            previous with { RefreshAt = retryAt };
+
+    private static string FuelCityKey(string name) => name.ToLowerInvariant() switch
+    {
+        "bengaluru" => "bangalore",
+        "gurugram" => "gurgaon",
+        var key => key
+    };
+
+    private static bool IsFresh(FuelMarketContext value, DateTimeOffset now) =>
+        value.SourceUpdatedAtUtc is { } observed && now.UtcDateTime - observed <= TimeSpan.FromHours(48) &&
+        observed - now.UtcDateTime <= TimeSpan.FromMinutes(5);
+
+    private static FuelMarketContext? ReadObservation(JsonElement node, string location, string type,
+        DateTime? reportedUpdate = null)
+    {
+        if (node.ValueKind != JsonValueKind.Object) return null;
+        var petrol = ReadPrice(node, "petrol");
+        var diesel = ReadPrice(node, "diesel");
+        return petrol is null && diesel is null ? null : new FuelMarketContext
+        {
+            PetrolPrice = petrol, DieselPrice = diesel, LocationName = location, LocationType = type,
+            SourceUpdatedAtUtc = ReadDate(node, "updated_at") ?? reportedUpdate
+        };
+    }
+
     private static decimal? ReadPrice(JsonElement node, string name) =>
-        node.TryGetProperty(name, out var fuel) && fuel.TryGetProperty("price", out var price) && price.TryGetDecimal(out var value) ? value : null;
+        node.TryGetProperty(name, out var fuel) && fuel.ValueKind == JsonValueKind.Object &&
+        fuel.TryGetProperty("price", out var price) && price.ValueKind == JsonValueKind.Number &&
+        price.TryGetDecimal(out var value) && value > 0 ? value : null;
     private static DateTime? ReadDate(JsonElement node, string name) =>
-        node.TryGetProperty(name, out var property) && DateTime.TryParse(property.GetString(), CultureInfo.InvariantCulture,
+        node.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String &&
+        DateTime.TryParse(property.GetString(), CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value) ? value : null;
 }
 

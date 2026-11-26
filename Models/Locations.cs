@@ -38,4 +38,4 @@ public sealed record CityOption(string Id, string Name, string State, string Pri
 public sealed record CityResolution(string Status, CityOption? City, bool ConfirmationRequired, string Message);
 public sealed record FacilityMarker(string Id, string CityId, string Name, string Category, string Address,
     double Latitude, double Longitude, bool PlatformVerified, string SourceName, string SourceUrl,
-    DateTime ImportedAtUtc, bool PotentiallyOutdated);
+    DateTime ImportedAtUtc, bool PotentiallyOutdated, double? DistanceFromCityCenterKm = null);

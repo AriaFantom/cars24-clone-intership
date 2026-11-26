@@ -14,7 +14,7 @@ public sealed class CarSearchService(
     TimeProvider clock,
     ILogger<CarSearchService> logger)
 {
-    public const string RankingVersion = "car-search-v1";
+    public const string RankingVersion = "car-search-v2";
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private SearchSnapshot? _snapshot;
@@ -33,17 +33,20 @@ public sealed class CarSearchService(
             throw new CarSearchValidationException("Search can contain at most eight words.");
 
         var filters = SearchFilters.From(request);
-        var cityCars = snapshot.Cars.Where(x => string.Equals(x.CityId, request.CityId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var city = snapshot.Cities.GetValueOrDefault(request.CityId ?? "") ?? EmptyCity;
+        var cityCars = city.Cars;
+        var selectedRegion = request.RegionId is null ? null : pricing.Resolve(request.RegionId, remoteAddress, null);
+        var now = clock.GetUtcNow().UtcDateTime;
         var evaluated = new List<EvaluatedCar>(cityCars.Length);
         foreach (var entry in cityCars)
         {
             var keyword = SearchText.Match(query, queryTokens, entry.SearchText, entry.Tokens);
             if (!keyword.IsMatch || !filters.MatchesStrictAttributes(entry)) continue;
-            var region = pricing.Resolve(request.RegionId, remoteAddress, entry.Car.Location);
+            var region = selectedRegion ?? pricing.Resolve(null, remoteAddress, entry.Car.Location);
             var price = pricing.Calculate(entry.Car, region);
             if (!filters.MatchesPrice(price.EffectivePrice)) continue;
             evaluated.Add(new(entry, price, keyword,
-                Score(keyword, filters.ActiveGroupCount, entry.Popularity, entry.PublishedAtUtc), [], 0, 0));
+                Score(keyword, filters.Alignment(entry, price.EffectivePrice), entry.Popularity, entry.PublishedAtUtc, now), [], 0, 0));
         }
 
         var exact = evaluated.Where(x => filters.MatchesYearAndKm(x.Entry)).ToList();
@@ -79,7 +82,7 @@ public sealed class CarSearchService(
 
         var response = new CarSearchResponse(
             page.Select(ToResult).ToArray(), similar.Select(ToResult).ToArray(), total,
-            safePage, request.PageSize, totalPages, request.Sort, BuildFacets(cityCars),
+            safePage, request.PageSize, totalPages, request.Sort, city.Facets,
             snapshot.CreatedAtUtc, RankingVersion);
         logger.LogInformation("Car search completed in {DurationMs} ms using a {SnapshotAgeMs} ms snapshot; {Count} exact matches",
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
@@ -96,8 +99,8 @@ public sealed class CarSearchService(
         var started = Stopwatch.GetTimestamp();
         var snapshot = await GetSnapshotAsync(ct);
         var tokens = SearchText.Tokens(normalized);
-        var suggestions = BuildSuggestions(snapshot.Cars.Where(x =>
-                string.Equals(x.CityId, cityId, StringComparison.OrdinalIgnoreCase)).ToArray())
+        var city = snapshot.Cities.GetValueOrDefault(cityId) ?? EmptyCity;
+        var suggestions = city.Suggestions
             .Select(x => (Suggestion: x, Match: SearchText.Match(normalized, tokens, x.Normalized, x.Tokens)))
             .Where(x => x.Match.IsMatch)
             .OrderByDescending(x => x.Match.Tier)
@@ -139,7 +142,7 @@ public sealed class CarSearchService(
                 var refreshed = await BuildSnapshotAsync(now, ct);
                 Volatile.Write(ref _snapshot, refreshed);
                 Interlocked.Exchange(ref _invalidated, 0);
-                logger.LogInformation("Search snapshot refreshed with {ListingCount} listings", refreshed.Cars.Length);
+                logger.LogInformation("Search snapshot refreshed with {ListingCount} listings", refreshed.ListingCount);
                 return refreshed;
             }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -180,8 +183,14 @@ public sealed class CarSearchService(
                 SearchText.Normalize(car.Location), SearchText.Normalize(car.Category), car.CityId ?? "",
                 popularity, published);
         }).ToArray();
-        var suggestions = BuildSuggestions(entries);
-        return new(entries, suggestions, BuildFacets(entries), createdAtUtc);
+        var cities = entries.Where(entry => entry.CityId.Length > 0)
+            .GroupBy(entry => entry.CityId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group =>
+            {
+                var cityCars = group.ToArray();
+                return new CitySearchSnapshot(cityCars, BuildSuggestions(cityCars), BuildFacets(cityCars));
+            }, StringComparer.OrdinalIgnoreCase);
+        return new(cities, entries.Length, createdAtUtc);
     }
 
     private CarSearchItem ToResult(EvaluatedCar value)
@@ -202,12 +211,11 @@ public sealed class CarSearchService(
             .ThenBy(x => x.Entry.Car.Id, StringComparer.Ordinal)
     };
 
-    private double Score(KeywordMatch keyword, int activeFilterGroups, int popularity, DateTime publishedAtUtc)
+    private static double Score(KeywordMatch keyword, double filterAlignment, int popularity, DateTime publishedAtUtc, DateTime now)
     {
         var keywordQuality = keyword.Tier switch { 4 => 1d, 3 => .85d, 2 => .65d, 1 => .45d, _ => .5d };
-        var filterAlignment = activeFilterGroups == 0 ? 1d : 1d;
         var popularityScore = Math.Log(1 + Math.Min(popularity, 100)) / Math.Log(101);
-        var ageDays = Math.Max(0, (clock.GetUtcNow().UtcDateTime - publishedAtUtc).TotalDays);
+        var ageDays = Math.Max(0, (now - publishedAtUtc).TotalDays);
         var recency = 1d - Math.Min(ageDays, 730d) / 730d;
         return keywordQuality * .80d + filterAlignment * .10d + popularityScore * .07d + recency * .03d;
     }
@@ -228,10 +236,10 @@ public sealed class CarSearchService(
         {
             if (string.IsNullOrWhiteSpace(value)) return;
             var text = value.Trim();
-            var key = type + ":" + SearchText.Normalize(text);
+            var normalized = SearchText.Normalize(text);
+            var key = type + ":" + normalized;
             if (!values.TryGetValue(key, out var current) || popularity > current.Popularity)
             {
-                var normalized = SearchText.Normalize(text);
                 values[key] = new(text, type, normalized, SearchText.Tokens(normalized), popularity);
             }
         }
@@ -261,8 +269,10 @@ public sealed class CarSearchService(
         Images = [.. source.Images], Features = [.. source.Features], Highlights = [.. source.Highlights]
     };
 
-    private sealed record SearchSnapshot(CarSearchEntry[] Cars, SuggestionEntry[] Suggestions,
-        CarSearchFacets Facets, DateTime CreatedAtUtc);
+    private static readonly CitySearchSnapshot EmptyCity = new([], [], BuildFacets([]));
+    private sealed record SearchSnapshot(IReadOnlyDictionary<string, CitySearchSnapshot> Cities,
+        int ListingCount, DateTime CreatedAtUtc);
+    private sealed record CitySearchSnapshot(CarSearchEntry[] Cars, SuggestionEntry[] Suggestions, CarSearchFacets Facets);
     private sealed record SuggestionEntry(string Text, string Type, string Normalized,
         string[] Tokens, int Popularity);
     private sealed record EvaluatedCar(CarSearchEntry Entry, RegionalPriceSummary Price,
@@ -312,13 +322,29 @@ internal sealed class SearchFilters
         _owners = Set(request.Owner); _locations = Set(request.Location); _categories = Set(request.Category);
     }
 
-    public int ActiveGroupCount => new[] { _brands, _models, _fuels, _transmissions, _bodyTypes,
-        _owners, _locations, _categories }.Count(x => x.Count > 0) +
-        (_request.MinPrice.HasValue || _request.MaxPrice.HasValue ? 1 : 0) +
-        (_request.MinYear.HasValue || _request.MaxYear.HasValue ? 1 : 0) +
-        (_request.MinKm.HasValue || _request.MaxKm.HasValue ? 1 : 0);
-
     public static SearchFilters From(CarSearchRequest request) => new(request);
+
+    public double Alignment(CarSearchEntry entry, long effectivePrice)
+    {
+        var sum = 0d;
+        var count = 0;
+        Add(effectivePrice, _request.MinPrice, _request.MaxPrice, false, 500_000);
+        Add(entry.Car.Specs.Year, _request.MinYear, _request.MaxYear, true, 10);
+        Add(entry.Car.Specs.Km, _request.MinKm, _request.MaxKm, false, 50_000);
+        return count == 0 ? 1d : sum / count;
+
+        void Add(long value, long? min, long? max, bool preferHigher, long openRangeSpan)
+        {
+            if (min is null && max is null) return;
+            count++;
+            // Explicit limits stay hard filters. This only orders eligible alternatives.
+            var floor = min ?? Math.Max(0, max!.Value - openRangeSpan);
+            var ceiling = max ?? floor + openRangeSpan;
+            if (value < (min ?? long.MinValue) || value > (max ?? long.MaxValue)) return;
+            var fraction = Math.Clamp((value - floor) / (double)Math.Max(1, ceiling - floor), 0d, 1d);
+            sum += min == max ? 1d : preferHigher ? fraction : 1d - fraction;
+        }
+    }
 
     public bool MatchesStrictAttributes(CarSearchEntry entry) =>
         Matches(_brands, entry.Brand) && Matches(_models, entry.Model) &&

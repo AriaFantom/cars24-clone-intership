@@ -54,10 +54,26 @@ public sealed class LocationService
 
     public IReadOnlyList<FacilityMarker> Facilities(string cityId)
     {
+        var city = Find(cityId);
+        if (city is null) return [];
         var now = _clock.GetUtcNow().UtcDateTime;
-        return _facilities.Where(x => x.CityId.Equals(cityId, StringComparison.OrdinalIgnoreCase))
-            .Select(x => x with { PotentiallyOutdated = now - x.ImportedAtUtc > TimeSpan.FromDays(30) })
-            .OrderByDescending(x => x.PlatformVerified).ThenBy(x => x.Name).ToArray();
+        return _facilities.Where(x => x.CityId.Equals(city.Id, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x with
+            {
+                PotentiallyOutdated = now - x.ImportedAtUtc > TimeSpan.FromDays(30),
+                DistanceFromCityCenterKm = Math.Round(DistanceKm(city.Center, x.Latitude, x.Longitude), 1)
+            })
+            .OrderByDescending(x => x.PlatformVerified).ThenBy(x => x.DistanceFromCityCenterKm).ThenBy(x => x.Name).ToArray();
+    }
+
+    internal static double DistanceKm(GeoPoint start, double latitude, double longitude)
+    {
+        const double radians = Math.PI / 180;
+        var deltaLatitude = (latitude - start.Latitude) * radians;
+        var deltaLongitude = (longitude - start.Longitude) * radians;
+        var haversine = Math.Pow(Math.Sin(deltaLatitude / 2), 2) + Math.Cos(start.Latitude * radians) *
+            Math.Cos(latitude * radians) * Math.Pow(Math.Sin(deltaLongitude / 2), 2);
+        return 2 * 6371.0088 * Math.Asin(Math.Sqrt(Math.Clamp(haversine, 0d, 1d)));
     }
 
     private void ValidateCatalog()

@@ -1,12 +1,16 @@
 using backend.Models;
 using backend.Services;
-using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using MongoDB.Bson;
 
 var repositoryRoot = Directory.GetCurrentDirectory();
+if (args.Contains("--marketplace-integration"))
+{
+    await MarketplaceIntegration.RunAsync(repositoryRoot);
+    return;
+}
 var catalog = Path.Combine(repositoryRoot, "Maintenance", "catalog.v1.json");
 var clock = new FixedClock(new DateTimeOffset(2026, 9, 25, 0, 0, 0, TimeSpan.Zero));
 var service = new MaintenanceEstimateService(catalog, clock);
@@ -56,10 +60,6 @@ quiet.QuietStart = "22:00";
 quiet.QuietEnd = "01:30";
 Check(QuietHours.NextAllowedUtc(new DateTime(2026, 11, 1, 4, 30, 0, DateTimeKind.Utc), quiet)
     == new DateTime(2026, 11, 1, 6, 30, 0, DateTimeKind.Utc), "daylight-saving overlap");
-Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n/Encrypt")) is null, "encrypted PDF rejected");
-Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj")) == "application/pdf", "PDF signature");
-Check(AttachmentScanner.Mime(Encoding.ASCII.GetBytes("fake.jpg")) is null, "spoofed image rejected");
-
 var rules = Path.Combine(repositoryRoot, "Pricing", "rules.v1.json");
 var pricingClock = new FixedClock(new DateTimeOffset(2026, 7, 15, 0, 30, 0, TimeSpan.Zero));
 var fuel = new FuelPriceService(new FakeHttpClientFactory(), pricingClock, NullLogger<FuelPriceService>.Instance);
@@ -71,6 +71,8 @@ Check(locationService.MatchText("Bangalore development sample")?.Id == "city-ben
 Check(locationService.Resolve(12.9716, 77.5946, 25).City?.Id == "city-bengaluru", "city boundary resolution");
 Check(locationService.Resolve(0, 0, 25).Status == "unsupported", "unsupported coordinate resolution");
 Check(locationService.Resolve(12.9716, 77.5946, 50_001).Status == "invalid", "imprecise location rejected");
+Check(Math.Abs(LocationService.DistanceKm(new GeoPoint { Latitude = 0, Longitude = 0 }, 0, 1) - 111.195) < .01,
+    "straight-line distance uses geographic coordinates");
 var suv = new Car { Id = "507f1f77bcf86cd799439011", Brand = "Mahindra", Model = "Thar", Price = 1_000_000,
     Location = "Shimla, Himachal Pradesh", Specs = new CarSpecs() };
 var hillMonsoon = regional.Resolve("city-shimla", null, suv.Location);
@@ -78,6 +80,13 @@ var regionalEstimate = await regional.EstimateAsync(suv, hillMonsoon, Cancellati
 Check(regionalEstimate.Multiplier == 1.0815m, "monsoon and hill adjustments compound once");
 Check(regionalEstimate.RecommendedPrice == 1_082_000, "recommended price rounds to nearest thousand");
 Check(regionalEstimate.EffectivePrice == suv.Price, "automation disabled retains base asking price");
+Check(regionalEstimate.Fuel is { PetrolPrice: 100m, DieselPrice: 90m, Stale: false }, "fresh fuel data is informational");
+Check(regionalEstimate.Fuel is { LocationName: "Himachal Pradesh", LocationType: "state" },
+    "city with no provider observation falls back to its labelled state");
+var bangalore = await regional.EstimateAsync(suv, regional.Resolve("city-bengaluru", null, null), CancellationToken.None);
+Check(bangalore.Fuel is { PetrolPrice: 105.25m, DieselPrice: 92.05m, LocationName: "Bengaluru", LocationType: "city",
+    Stale: false } && bangalore.Fuel.SourceUpdatedAtUtc == DateTime.Parse("2026-07-14T23:30:00Z").ToUniversalTime(),
+    "Bengaluru matches Bangalore observations using the observation timestamp");
 var noRegion = await regional.EstimateAsync(suv, regional.Resolve(null, null, "Unknown place"), CancellationToken.None);
 Check(noRegion.RecommendedPrice == suv.Price && noRegion.Adjustments.Count == 0,
     "missing region falls back to the unadjusted base price");
@@ -101,6 +110,7 @@ var tamilNadu = await octoberPricing.EstimateAsync(octoberSuv,
 var ladakh = await regional.EstimateAsync(octoberSuv,
     regional.Resolve("ladakh", null, null), CancellationToken.None);
 Check(tamilNadu.RecommendedPrice == 1_030_000, "Tamil Nadu monsoon starts in October");
+Check(tamilNadu.Fuel?.Stale == true, "old fuel observation is marked stale");
 Check(ladakh.RecommendedPrice == 1_000_000, "Ladakh has no monsoon uplift");
 var hillOnly = await octoberPricing.EstimateAsync(octoberSuv,
     octoberPricing.Resolve("city-shimla", null, null), CancellationToken.None);
@@ -149,6 +159,9 @@ var searchEntry = new CarSearchEntry(searchCar, "2021 tata nexon", ["2021", "tat
     "petrol", "manual", "suv", "SUV", "1st owner", "pune", "direct seller", "city-pune", 4, DateTime.UtcNow);
 var strictFilters = SearchFilters.From(new CarSearchRequest { Brand = ["Honda", "Tata"], Fuel = ["Petrol"], MaxKm = 80_000 });
 Check(strictFilters.MatchesStrictAttributes(searchEntry), "multi-select uses OR within and AND across attributes");
+var budgetAlignment = SearchFilters.From(new CarSearchRequest { MinPrice = 800_000, MaxPrice = 1_000_000 });
+Check(budgetAlignment.Alignment(searchEntry, 850_000) > budgetAlignment.Alignment(searchEntry, 950_000) &&
+    !budgetAlignment.MatchesPrice(1_000_001), "lower eligible price improves relevance without relaxing budget");
 var relaxed = strictFilters.RelaxedMismatch(searchEntry);
 Check(relaxed is { KmDeviation: 20_000 } && relaxed.Value.Messages.Single().Contains("20,000"),
     "similar distance relaxation includes the 20,000 km boundary");
@@ -224,6 +237,22 @@ sealed class FakeHandler : HttpMessageHandler
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("{\"price\":{\"petrol\":{\"price\":100},\"diesel\":{\"price\":90}},\"fetched_at\":\"2026-07-15T00:00:00Z\"}")
+            Content = new StringContent("""
+                {
+                  "price": {
+                    "updated_at": "2026-07-15T00:00:00Z",
+                    "petrol": {"price": 100},
+                    "diesel": {"price": 90}
+                  },
+                  "cities": [{
+                    "location": "Bangalore",
+                    "location_type": "city",
+                    "updated_at": "2026-07-14T23:30:00Z",
+                    "petrol": {"price": 105.25},
+                    "diesel": {"price": 92.05}
+                  }],
+                  "fetched_at": "2026-07-15T00:20:00Z"
+                }
+                """)
         });
 }

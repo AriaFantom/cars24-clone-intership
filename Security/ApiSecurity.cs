@@ -2,6 +2,8 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using MongoDB.Driver;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -66,7 +68,11 @@ public static class ApiSecurity
         var protection = builder.Services.AddDataProtection().SetApplicationName("Cars24.Api");
         var keyPath = builder.Configuration["Security:DataProtectionKeysPath"];
         if (!string.IsNullOrWhiteSpace(keyPath)) protection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
-        else if (!development) throw new InvalidOperationException("Configure Security:DataProtectionKeysPath to a protected persistent volume.");
+        else if (builder.Configuration.GetValue<bool>("Security:PersistDataProtectionKeysInMongo"))
+            builder.Services.AddOptions<KeyManagementOptions>().Configure<IMongoDatabase>((options, database) =>
+                options.XmlRepository = new MongoDataProtectionKeyRepository(database));
+        else if (!development)
+            throw new InvalidOperationException("Configure a persistent storage location for ASP.NET Core data protection keys.");
 
         builder.WebHost.ConfigureKestrel(options => { options.AddServerHeader = false; options.Limits.MaxRequestBodySize = 64 * 1024; });
         builder.Services.AddProblemDetails();

@@ -12,4 +12,6 @@ Validate a reviewed export without changing the catalog:
 
 Remove `-DryRun` only after review to replace the versioned catalog file. Restart the API afterward.
 
+Use GeoJSON coordinate order **longitude, latitude** and an HTTPS source URL. Preserve the original OpenStreetMap element URL (for example, the linked node or way) when importing third-party records, and leave their `platformVerified` flag false. The date displayed to visitors comes from `importedAtUtc`. Distances are measured in a straight line from the selected catalog city centre.
+
 Public OpenStreetMap tiles are best-effort and must not be prefetched or used offline. Public Nominatim is not used for autocomplete or bulk facility discovery. Production may set `NEXT_PUBLIC_OSM_TILE_URL` to a compliant provider or self-hosted tile service.

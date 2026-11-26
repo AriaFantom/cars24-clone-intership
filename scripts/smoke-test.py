@@ -4,7 +4,6 @@ Run against an isolated database: MongoSettings__DatabaseName=cars24_integration
 Usage: python scripts/smoke-test.py http://localhost:5036
 """
 import http.cookiejar
-import base64
 import json
 import secrets
 import sys
@@ -44,29 +43,6 @@ class Client:
             payload = None
         return payload, response.headers
 
-    def upload(self, path, data, filename, expected=200):
-        token, _ = self.call("/api/auth/csrf")
-        boundary = "cars24-" + secrets.token_hex(12)
-        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"clientMessageId\"\r\n\r\n"
-                f"{self.client_message_id}\r\n--{boundary}\r\n"
-                f"Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
-                "Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
-        request = urllib.request.Request(BASE + path, data=body, method="POST", headers={
-            "Origin": ORIGIN, "X-CSRF-TOKEN": token["token"],
-            "Content-Type": f"multipart/form-data; boundary={boundary}"
-        })
-        try:
-            response = self.opener.open(request, timeout=20)
-        except urllib.error.HTTPError as error:
-            response = error
-        raw = response.read()
-        assert response.status == expected, f"upload {path}: expected {expected}, got {response.status}: {raw[:300]!r}"
-        try:
-            return json.loads(raw) if raw else None
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return None
-
-
 anonymous, alice, bob = Client(), Client(), Client()
 anonymous.call("/health/db")
 _, headers = anonymous.call("/api/cars", "OPTIONS", expected=204, headers={"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,x-csrf-token"})
@@ -83,8 +59,11 @@ print("PASS: CORS exact origins, credentials, unauthenticated access and missing
 
 tag = secrets.token_hex(6)
 password = secrets.token_urlsafe(24)
-def register(client, name):
-    profile = {"fullName": f"Integration {name}", "email": f"{tag}-{name}@example.test", "phone": "+919876543210", "password": password}
+def register(client, name, referral_code=None):
+    phone = "+919876543210" if name == "alice" else "+919876543211"
+    profile = {"fullName": f"Integration {name}", "email": f"{tag}-{name}@example.test", "phone": phone, "password": password}
+    if referral_code:
+        profile["referralCode"] = referral_code
     user, headers = client.call("/api/users/signup", "POST", profile, expected=201)
     assert "password" not in json.dumps(user).lower()
     cookie_headers = "; ".join(headers.get_all("Set-Cookie", []))
@@ -94,8 +73,17 @@ def register(client, name):
     return user, profile
 
 user_a, profile_a = register(alice, "alice")
-user_b, _ = register(bob, "bob")
-car, _ = alice.call("/api/cars", "POST", {"title": "Integration test car", "brand": "Tata", "model": "Nexon", "price": 700000, "location": "Test city", "category": "Cars24 owned", "bodyType": "SUV", "isOffRoad": False, "pricingSettings": {"enabled": False}, "specs": {"year": 2022, "km": 12000, "fuel": "Petrol", "transmission": "Manual"}}, expected=201)
+referral, _ = alice.call("/api/rewards/referral")
+user_b, _ = register(bob, "bob", referral["code"])
+bob_referral, _ = bob.call("/api/rewards/referral")
+assert bob_referral["referredByCode"] == referral["code"]
+cities, _ = anonymous.call("/api/locations/cities?query=Delhi")
+assert any(city["id"] == "city-new-delhi" for city in cities["cities"])
+facilities, _ = anonymous.call("/api/locations/facilities?cityId=city-new-delhi")
+assert facilities["facilities"] == []
+catalog, _ = alice.call("/api/rewards/catalog")
+assert catalog["services"] == [] and not catalog["redemptionEnabled"]
+car, _ = alice.call("/api/cars", "POST", {"title": "Integration test car", "brand": "Tata", "model": "Nexon", "price": 700000, "location": "New Delhi", "cityId": "city-new-delhi", "category": "Cars24 owned", "bodyType": "SUV", "isOffRoad": False, "pricingSettings": {"enabled": False}, "specs": {"year": 2022, "km": 12000, "fuel": "Petrol", "transmission": "Manual"}}, expected=201)
 assert car["category"] == "Direct seller" and "sellerId" not in car
 listed, _ = anonymous.call("/api/cars")
 listed_car = next(row for row in listed if row["id"] == car["id"])
@@ -162,25 +150,14 @@ confirmed, _ = alice.call(f'/api/appointments/{seller_appointment["id"]}/confirm
 assert confirmed["status"] == "Confirmed"
 alice.call(f'/api/appointments/{seller_appointment["id"]}/confirm', "POST", expected=409)
 conversation, _ = bob.call("/api/conversations", "POST", {"carId": car["id"]})
+bob.call(f'/api/conversations/{conversation["id"]}/attachments', "POST", {}, expected=404)
+bob.call(f'/api/conversations/{conversation["id"]}/attachments/507f1f77bcf86cd799439011', expected=404)
 message, _ = bob.call(f'/api/conversations/{conversation["id"]}/messages', "POST", {
-    "clientMessageId": str(uuid.uuid4()), "text": "Is this car available?", "attachmentIds": []
+    "clientMessageId": str(uuid.uuid4()), "text": "Is this car available?"
 })
 messages, _ = alice.call(f'/api/conversations/{conversation["id"]}/messages')
 assert messages["items"][0]["id"] == message["id"]
 anonymous.call(f'/api/conversations/{conversation["id"]}/messages', expected=401)
-bob.client_message_id = str(uuid.uuid4())
-png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
-file = bob.upload(f'/api/conversations/{conversation["id"]}/attachments', png, "car.png")
-assert file["mime"] == "image/png"
-attached, _ = bob.call(f'/api/conversations/{conversation["id"]}/messages', "POST", {
-    "clientMessageId": bob.client_message_id, "text": "Car photo", "attachmentIds": [file["id"]]
-})
-assert attached["attachmentIds"] == [file["id"]]
-alice.call(f'/api/conversations/{conversation["id"]}/attachments/{file["id"]}')
-anonymous.call(f'/api/conversations/{conversation["id"]}/attachments/{file["id"]}', expected=401)
-bob.client_message_id = str(uuid.uuid4())
-bob.upload(f'/api/conversations/{conversation["id"]}/attachments', b"not an image", "fake.jpg", expected=400)
-bob.upload(f'/api/conversations/{conversation["id"]}/attachments', b"%PDF-1.7\n/Encrypt", "locked.pdf", expected=400)
 for _ in range(12):
     buyer_alerts, _ = bob.call("/api/notifications")
     seller_alerts, _ = alice.call("/api/notifications")

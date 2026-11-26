@@ -13,11 +13,9 @@
   <ItemGroup>
     <Content Update="appsettings.Local.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <None Update=".env;.env.*" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
-    <Content Include="Maintenance/catalog.v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Pricing/rules.v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Locations/cities.v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Locations/facilities.v1.geojson" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Rewards/catalog.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Remove="Maintenance/catalog.v1.json;Pricing/rules.v1.json;Locations/cities.v1.json;Locations/facilities.v1.geojson;Rewards/catalog.v1.json" />
+    <Content Include="Maintenance/catalog.v1.json;Pricing/rules.v1.json;Locations/cities.v1.json;Locations/facilities.v1.geojson;Rewards/catalog.v1.json"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

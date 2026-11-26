@@ -35,8 +35,10 @@ public sealed class RegionalPriceSummary
 
 public sealed record PriceAdjustment(string Code, string Label, decimal Percent);
 
-public sealed class FuelMarketContext
+public sealed record FuelMarketContext
 {
+    public string LocationName { get; init; } = "";
+    public string LocationType { get; init; } = "state";
     public decimal? PetrolPrice { get; set; }
     public decimal? DieselPrice { get; set; }
     public DateTime? SourceUpdatedAtUtc { get; set; }

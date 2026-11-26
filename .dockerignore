@@ -6,3 +6,5 @@ obj/
 .env.*
 appsettings.Local.json
 artifacts/
+appsettings.Local.json.*
+data/

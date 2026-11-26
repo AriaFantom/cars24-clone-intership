@@ -47,11 +47,13 @@ builder.Services.AddSingleton<LocationService>();
 builder.Services.AddSingleton<StaffAccessService>();
 builder.Services.AddSingleton<ServiceCatalogProvider>();
 builder.Services.AddSingleton<RewardsService>();
-builder.Services.AddHttpClient("fuel-prices", client =>
+builder.Services.AddHttpClient("fuel-prices", (services, client) =>
 {
     client.BaseAddress = new Uri("https://api.apimitra.in/");
     client.Timeout = TimeSpan.FromSeconds(8);
-});
+    var key = services.GetRequiredService<IConfiguration>()["Pricing:FuelApiKey"]?.Trim();
+    if (!string.IsNullOrEmpty(key)) client.DefaultRequestHeaders.Add("x-api-key", key);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("geolite-update", client =>
 {
     client.BaseAddress = new Uri("https://download.maxmind.com/");
@@ -59,7 +61,6 @@ builder.Services.AddHttpClient("geolite-update", client =>
 });
 builder.Services.AddHttpClient("fcm", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<FcmSender>();
-builder.Services.AddSingleton<AttachmentScanner>();
 builder.Services.AddHostedService<NotificationPipeline>();
 builder.Services.AddHostedService<RegionalPriceRefreshWorker>();
 builder.Services.AddHostedService<GeoLiteUpdateWorker>();
@@ -72,6 +73,15 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
+    if (app.Configuration.GetValue<bool>("Security:HttpsTerminatedAtEdge"))
+    {
+        // The outer listener requires TLS before forwarding to Kestrel.
+        app.Use((context, next) =>
+        {
+            context.Request.Scheme = Uri.UriSchemeHttps;
+            return next(context);
+        });
+    }
     app.UseHsts();
     app.UseHttpsRedirection();
 }

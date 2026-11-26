@@ -18,16 +18,18 @@ public sealed class RewardsController(RewardsService rewards, ServiceCatalogProv
     }
 
     [HttpGet("wallet")]
-    public async Task<IActionResult> Wallet([FromQuery, Range(0, 10000)] int skip = 0, CancellationToken ct = default)
+    public Task<IActionResult> Wallet([FromQuery, Range(0, 10000)] int skip = 0, [FromQuery] string? before = null,
+        CancellationToken ct = default) => Execute(async () =>
     {
-        var value = await rewards.WalletAsync(User.UserId(), skip, ct);
-        return Ok(new
+        var value = await rewards.WalletAsync(User.UserId(), skip, before, ct);
+        return new
         {
             balance = value.Wallet.Balance, spendableBalance = Math.Max(0, value.Wallet.Balance),
             recoveryBalance = Math.Max(0, -value.Wallet.Balance), value.Wallet.LifetimeEarned,
-            entries = value.Entries, vouchers = value.Vouchers
-        });
-    }
+            entries = value.Entries, vouchers = value.Vouchers, value.NextCursor,
+            transactionsAvailable = await rewards.TransactionsAvailableAsync(ct)
+        };
+    });
 
     [HttpGet("catalog")]
     public IActionResult Catalog() => Ok(new { catalog.Catalog.Version, services = catalog.Catalog.Services.Where(x => x.Enabled),

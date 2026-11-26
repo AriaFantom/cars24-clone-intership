@@ -40,29 +40,27 @@ services:
       - ASPNETCORE_ENVIRONMENT=Development
       - MongoSettings__ConnectionString=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin&replicaSet=rs0
       - MongoSettings__DatabaseName=cars24_dev
-      - Attachments__ClamAvHost=clamav
       - Pricing__GeoLiteDatabasePath=/data/geolite/GeoLite2-City.mmdb
       - Pricing__GeoLiteAccountId=${GEOLITE_ACCOUNT_ID:-}
       - Pricing__GeoLiteLicenseKey=${GEOLITE_LICENSE_KEY:-}
+      - Pricing__FuelApiKey=${Pricing__FuelApiKey:-}
+      - Firebase__ProjectId=${Firebase__ProjectId:-}
+      - Firebase__ServiceAccountPath=${Firebase__ServiceAccountPath:-}
+      - Firebase__FrontendOrigin=${Firebase__FrontendOrigin:-}
+      - Firebase__Web__ApiKey=${Firebase__Web__ApiKey:-}
+      - Firebase__Web__AuthDomain=${Firebase__Web__AuthDomain:-}
+      - Firebase__Web__AppId=${Firebase__Web__AppId:-}
+      - Firebase__Web__MessagingSenderId=${Firebase__Web__MessagingSenderId:-}
+      - Firebase__Web__VapidPublicKey=${Firebase__Web__VapidPublicKey:-}
       - Rewards__StaffUserIds__0=${REWARDS_STAFF_USER_ID:-}
+      - Rewards__CatalogPath=${Rewards__CatalogPath:-}
     volumes:
       - geolite_data:/data/geolite
     depends_on:
       mongodb:
         condition: service_healthy
-      clamav:
-        condition: service_started
-
-  clamav:
-    image: clamav/clamav:stable
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:3310:3310"
-    volumes:
-      - clamav_data:/var/lib/clamav
 
 volumes:
   mongodb_data:
   mongodb_keyfile:
-  clamav_data:
   geolite_data:

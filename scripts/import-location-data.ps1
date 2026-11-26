@@ -31,11 +31,22 @@ else {
     foreach ($feature in $document.features) {
         if ($feature.geometry.type -ne 'Point' -or $feature.geometry.coordinates.Count -ne 2) { throw 'Every facility must be a Point.' }
         $properties = $feature.properties
-        foreach ($name in @('id','cityId','name','category','sourceName','sourceUrl','importedAtUtc')) {
+        foreach ($name in @('id','cityId','name','category','address','sourceName','sourceUrl','importedAtUtc')) {
             if (-not $properties.$name) { throw "Facility is missing $name." }
         }
         if ($cityIds -notcontains $properties.cityId) { throw "Unsupported facility city: $($properties.cityId)" }
         if ($properties.category -notin @('platform-hub','pickup-point','service-centre')) { throw "Unsupported facility category: $($properties.category)" }
+        if ($properties.platformVerified -isnot [bool]) { throw 'platformVerified must be true or false.' }
+        if ($properties.category -in @('platform-hub','pickup-point') -and -not $properties.platformVerified) {
+            throw 'Platform hubs and pickup points must be verified before import.'
+        }
+        $sourceUri = $null
+        if (-not [Uri]::TryCreate([string]$properties.sourceUrl, [UriKind]::Absolute, [ref]$sourceUri) -or
+            $sourceUri.Scheme -ne 'https') { throw 'Facility sourceUrl must be an absolute HTTPS URL.' }
+        $lon, $lat = $feature.geometry.coordinates
+        if ($lon -isnot [ValueType] -or $lat -isnot [ValueType] -or $lon -is [bool] -or $lat -is [bool] -or
+            [Math]::Abs([double]$lon) -gt 180 -or [Math]::Abs([double]$lat) -gt 90 -or
+            [double]::IsNaN($lon) -or [double]::IsNaN($lat)) { throw 'Facility coordinates must be valid longitude and latitude.' }
         if ($seen.ContainsKey($properties.id)) { throw "Duplicate facility ID: $($properties.id)" }
         $seen[$properties.id] = $true
         [datetime]::Parse($properties.importedAtUtc) | Out-Null

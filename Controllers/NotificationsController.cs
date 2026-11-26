@@ -103,7 +103,7 @@ public sealed class NotificationsController(MarketplaceStore store, IConfigurati
         var web = configuration.GetSection("Firebase:Web");
         var validOrigin = Uri.TryCreate(configuration["Firebase:FrontendOrigin"], UriKind.Absolute, out var frontend) &&
             (frontend.Scheme == "https" || frontend.Scheme == "http" && frontend.IsLoopback);
-        var configured = System.IO.File.Exists(configuration["Firebase:ServiceAccountPath"]) &&
+        var configured = FcmSender.HasCredential(configuration) &&
             !string.IsNullOrEmpty(configuration["Firebase:ProjectId"]) &&
             validOrigin &&
             !string.IsNullOrEmpty(web["ApiKey"]) && !string.IsNullOrEmpty(web["AuthDomain"]) &&

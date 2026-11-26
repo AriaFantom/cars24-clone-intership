@@ -9,7 +9,7 @@ using MongoDB.Driver;
 namespace backend.Services;
 
 public sealed class NotificationPipeline(MarketplaceStore store, FcmSender sender,
-    AttachmentScanner scanner, ILogger<NotificationPipeline> logger) : BackgroundService
+    ILogger<NotificationPipeline> logger) : BackgroundService
 {
     private bool _indexesReady;
     private DateTime _lastStatusAtUtc = DateTime.MinValue;
@@ -40,13 +40,10 @@ public sealed class NotificationPipeline(MarketplaceStore store, FcmSender sende
             x => (x.State == "Pending" || x.State == "Retry") &&
                 x.CreatedAtUtc < now.AddMinutes(-5) && x.NextAttemptAtUtc <= now,
             cancellationToken: ct);
-        var scannerReady = await scanner.IsCleanAsync("scanner health check"u8.ToArray(), ct) == true;
-        if (delayed > 0 || !scannerReady)
-            logger.LogWarning("Marketplace health: push backlog {Pending}, delayed {Delayed}, scanner ready {ScannerReady}",
-                pending, delayed, scannerReady);
+        if (delayed > 0)
+            logger.LogWarning("Marketplace health: push backlog {Pending}, delayed {Delayed}", pending, delayed);
         else
-            logger.LogInformation("Marketplace health: push backlog {Pending}, delayed {Delayed}, scanner ready {ScannerReady}",
-                pending, delayed, scannerReady);
+            logger.LogInformation("Marketplace health: push backlog {Pending}, delayed {Delayed}", pending, delayed);
     }
 
     private async Task DrainAsync(CancellationToken ct)
@@ -58,7 +55,6 @@ public sealed class NotificationPipeline(MarketplaceStore store, FcmSender sende
         await MaterializeAsync(store.SavedCars, x => x.PendingNotices, ct);
         await MaterializeAsync(store.DealCompletions, x => x.PendingNotices, ct);
         await MaterializeAsync(store.Vouchers, x => x.PendingNotices, ct);
-        await CleanupUploadsAsync(ct);
         var unprepared = await store.Notifications.Find(x => !x.PushPrepared).Limit(100).ToListAsync(ct);
         foreach (var notification in unprepared)
         {
@@ -201,20 +197,6 @@ public sealed class NotificationPipeline(MarketplaceStore store, FcmSender sende
             Builders<PushDelivery>.Update.Set(x => x.State, state).Set(x => x.LeaseUntilUtc, null)
                 .Set(x => x.NextAttemptAtUtc, now), cancellationToken: ct);
 
-    private async Task CleanupUploadsAsync(CancellationToken ct)
-    {
-        var old = await store.FileMetadata.Find(
-            Builders<BsonDocument>.Filter.Lt("metadata.stagedAtUtc", DateTime.UtcNow.AddHours(-24)))
-            .Limit(20).ToListAsync(ct);
-        foreach (var file in old)
-        {
-            var id = file["_id"].AsObjectId;
-            var conversation = file["metadata"]["conversationId"].AsString;
-            if (!await store.Messages.Find(x => x.ConversationId == conversation && x.AttachmentIds.Contains(id.ToString())).AnyAsync(ct))
-                await store.Files.DeleteAsync(id, ct);
-        }
-    }
-
     private async Task<NotificationPreferences> GetPreferencesAsync(string userId, CancellationToken ct) =>
         await store.Preferences.Find(x => x.UserId == userId).FirstOrDefaultAsync(ct)
             ?? new NotificationPreferences { UserId = userId };
@@ -253,15 +235,18 @@ public sealed class FcmSender(IConfiguration configuration, IHttpClientFactory f
     private DateTime _tokenExpiresUtc;
     private readonly SemaphoreSlim _tokenGate = new(1, 1);
 
+    internal static bool HasCredential(IConfiguration configuration) =>
+        !string.IsNullOrWhiteSpace(configuration["Firebase:ServiceAccountJson"]) ||
+        File.Exists(configuration["Firebase:ServiceAccountPath"]);
+
     public async Task<PushSendOutcome> SendAsync(string installationId, string path, string entityKey, CancellationToken ct)
     {
-        var credentialPath = configuration["Firebase:ServiceAccountPath"];
         var projectId = configuration["Firebase:ProjectId"];
-        if (string.IsNullOrWhiteSpace(credentialPath) || string.IsNullOrWhiteSpace(projectId))
+        if (!HasCredential(configuration) || string.IsNullOrWhiteSpace(projectId))
             return new(PushSendResult.Simulated);
         try
         {
-            var token = await AccessTokenAsync(credentialPath, ct);
+            var token = await AccessTokenAsync(ct);
             var client = factory.CreateClient("fcm");
             var frontend = configuration["Firebase:FrontendOrigin"]?.TrimEnd('/') ?? "";
             var payload = JsonSerializer.Serialize(new { message = new
@@ -297,14 +282,17 @@ public sealed class FcmSender(IConfiguration configuration, IHttpClientFactory f
         }
     }
 
-    private async Task<string> AccessTokenAsync(string path, CancellationToken ct)
+    private async Task<string> AccessTokenAsync(CancellationToken ct)
     {
         if (_accessToken is not null && _tokenExpiresUtc > DateTime.UtcNow.AddMinutes(3)) return _accessToken;
         await _tokenGate.WaitAsync(ct);
         try
         {
             if (_accessToken is not null && _tokenExpiresUtc > DateTime.UtcNow.AddMinutes(3)) return _accessToken;
-            using var account = JsonDocument.Parse(await File.ReadAllTextAsync(path, ct));
+            var json = configuration["Firebase:ServiceAccountJson"];
+            if (string.IsNullOrWhiteSpace(json))
+                json = await File.ReadAllTextAsync(configuration["Firebase:ServiceAccountPath"]!, ct);
+            using var account = JsonDocument.Parse(json);
             var root = account.RootElement;
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

@@ -15,12 +15,33 @@ public sealed class StaffAccessService(IConfiguration configuration)
         .Contains(userId, StringComparer.Ordinal) == true;
 }
 
-public sealed class ServiceCatalogProvider(IWebHostEnvironment environment)
+public sealed class ServiceCatalogProvider
 {
-    private readonly Lazy<ServiceCatalog> _catalog = new(() => JsonSerializer.Deserialize<ServiceCatalog>(
-        File.ReadAllText(Path.Combine(environment.ContentRootPath, "Rewards", "catalog.v1.json")),
-        new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new());
+    private readonly Lazy<ServiceCatalog> _catalog;
+
+    public ServiceCatalogProvider(IWebHostEnvironment environment, IConfiguration configuration)
+    {
+        var file = configuration["Rewards:CatalogPath"];
+        var path = Path.Combine(environment.ContentRootPath,
+            string.IsNullOrWhiteSpace(file) ? Path.Combine("Rewards", "catalog.v1.json") : file);
+        _catalog = new(() => Validate(JsonSerializer.Deserialize<ServiceCatalog>(File.ReadAllText(path),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidOperationException("Service catalog is empty.")));
+    }
+
+    internal ServiceCatalogProvider(ServiceCatalog catalog) => _catalog = new(() => Validate(catalog));
+
     public ServiceCatalog Catalog => _catalog.Value;
+
+    private static ServiceCatalog Validate(ServiceCatalog catalog)
+    {
+        if (string.IsNullOrWhiteSpace(catalog.Version) || catalog.Services.Any(x => string.IsNullOrWhiteSpace(x.Id)) ||
+            catalog.Services.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != catalog.Services.Count)
+            throw new InvalidOperationException("Service catalog needs a version and unique service IDs.");
+        if (catalog.Services.Any(x => x.Enabled && (x.PointCost <= 0 || string.IsNullOrWhiteSpace(x.Name) ||
+            string.IsNullOrWhiteSpace(x.Description) || string.IsNullOrWhiteSpace(x.FulfillmentInstructions))))
+            throw new InvalidOperationException("Each enabled service needs a name, description, point cost and fulfillment instructions.");
+        return catalog;
+    }
 }
 
 public sealed class RewardsService(MarketplaceStore store, UserService users, IMongoClient client,
@@ -39,7 +60,8 @@ public sealed class RewardsService(MarketplaceStore store, UserService users, IM
         try
         {
             var hello = await store.Database.RunCommandAsync<BsonDocument>(new BsonDocument("hello", 1), cancellationToken: ct);
-            _transactionsAvailable = hello.Contains("setName") && hello.Contains("logicalSessionTimeoutMinutes");
+            _transactionsAvailable = hello.Contains("logicalSessionTimeoutMinutes") &&
+                (hello.Contains("setName") || hello.GetValue("msg", "").AsString == "isdbgrid");
         }
         catch (Exception error) when (error is MongoException or TimeoutException)
         {
@@ -87,7 +109,7 @@ public sealed class RewardsService(MarketplaceStore store, UserService users, IM
             }
             catch (MongoWriteException error) when (error.WriteError.Category == ServerErrorCategory.DuplicateKey) { }
         }
-        var origin = configuration["Security:FrontendOrigins:0"]?.TrimEnd('/') ?? "http://localhost:3000";
+        var origin = configuration["Cors:AllowedOrigins:0"]?.TrimEnd('/') ?? "http://localhost:3000";
         var attribution = await store.ReferralAttributions.Find(x => x.ReferredUserId == userId).FirstOrDefaultAsync(ct);
         return (code!, $"{origin}/dashboard?ref={Uri.EscapeDataString(code!)}", attribution);
     }
@@ -239,24 +261,44 @@ public sealed class RewardsService(MarketplaceStore store, UserService users, IM
         }, ct);
     }
 
-    public async Task<(PointsWallet Wallet, List<WalletLedgerEntry> Entries, List<ServiceVoucher> Vouchers)> WalletAsync(string userId, int skip, CancellationToken ct)
+    public async Task<(PointsWallet Wallet, List<WalletLedgerEntry> Entries, List<ServiceVoucher> Vouchers, string? NextCursor)>
+        WalletAsync(string userId, int skip, string? before, CancellationToken ct)
     {
+        const int pageSize = 30;
+        var filter = Builders<WalletLedgerEntry>.Filter.Eq(x => x.UserId, userId);
+        if (before is not null)
+        {
+            if (skip != 0 || !ObjectId.TryParse(before, out _))
+                throw new ArgumentException("Use either a valid history cursor or an offset.");
+            var anchor = await store.WalletLedger.Find(filter & Builders<WalletLedgerEntry>.Filter.Eq(x => x.Id, before))
+                .FirstOrDefaultAsync(ct) ?? throw new ArgumentException("Invalid history cursor.");
+            var ledger = Builders<WalletLedgerEntry>.Filter;
+            filter &= ledger.Lt(x => x.CreatedAtUtc, anchor.CreatedAtUtc) |
+                (ledger.Eq(x => x.CreatedAtUtc, anchor.CreatedAtUtc) & ledger.Lt(x => x.Id, anchor.Id));
+        }
         var wallet = await store.Wallets.Find(x => x.UserId == userId).FirstOrDefaultAsync(ct) ?? new PointsWallet { UserId = userId };
-        var entries = await store.WalletLedger.Find(x => x.UserId == userId).SortByDescending(x => x.CreatedAtUtc)
-            .Skip(Math.Clamp(skip, 0, 10_000)).Limit(30).ToListAsync(ct);
+        var entries = await store.WalletLedger.Find(filter).SortByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Skip(skip).Limit(pageSize + 1).ToListAsync(ct);
+        var nextCursor = entries.Count > pageSize ? entries[pageSize - 1].Id : null;
+        if (nextCursor is not null) entries.RemoveAt(pageSize);
         var vouchers = await store.Vouchers.Find(x => x.UserId == userId).SortByDescending(x => x.CreatedAtUtc).Limit(100).ToListAsync(ct);
-        return (wallet, entries, vouchers);
+        return (wallet, entries, vouchers, nextCursor);
     }
 
     public async Task<ServiceVoucher> RedeemAsync(string userId, string serviceId, string requestKey, CancellationToken ct)
     {
-        var item = catalog.Catalog.Services.SingleOrDefault(x => x.Id == serviceId && x.Enabled && x.PointCost > 0)
-            ?? throw new InvalidOperationException("This service is not available for redemption.");
         await EnsureAvailableAsync(ct);
         return await InTransactionAsync(async session =>
         {
             var existing = await store.Vouchers.Find(session, x => x.UserId == userId && x.RequestKey == requestKey).FirstOrDefaultAsync(ct);
-            if (existing is not null) return existing;
+            if (existing is not null)
+            {
+                if (existing.ServiceId != serviceId)
+                    throw new InvalidOperationException("This request key was already used for another service.");
+                return existing;
+            }
+            var item = catalog.Catalog.Services.SingleOrDefault(x => x.Id == serviceId && x.Enabled && x.PointCost > 0)
+                ?? throw new InvalidOperationException("This service is not available for redemption.");
             var wallet = await store.Wallets.Find(session, x => x.UserId == userId).FirstOrDefaultAsync(ct);
             if (wallet is null || wallet.Balance < item.PointCost)
                 throw new InvalidOperationException(wallet is { Balance: < 0 } ? "Recovery balance must be repaid before redemption." : "Not enough spendable points.");
@@ -267,7 +309,7 @@ public sealed class RewardsService(MarketplaceStore store, UserService users, IM
                 FulfillmentInstructionsSnapshot = item.FulfillmentInstructions, PointsCost = item.PointCost, CreatedAtUtc = Now
             };
             await ChangeBalanceAsync(session, userId, -item.PointCost, 0, "RedemptionDebit", "Service voucher requested",
-                "ServiceVoucher", voucher.Id, "voucher-redeem:" + requestKey, ct);
+                "ServiceVoucher", voucher.Id, $"voucher-redeem:{userId}:{requestKey}", ct);
             await store.Vouchers.InsertOneAsync(session, voucher, cancellationToken: ct);
             return voucher;
         }, ct);
@@ -387,22 +429,38 @@ public sealed class RewardsService(MarketplaceStore store, UserService users, IM
 
     private async Task<T> InTransactionAsync<T>(Func<IClientSessionHandle, Task<T>> work, CancellationToken ct)
     {
-        for (var attempt = 0; attempt < 3; attempt++)
+        var options = new TransactionOptions(readConcern: ReadConcern.Snapshot, writeConcern: WriteConcern.WMajority);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        try
         {
-            using var session = await client.StartSessionAsync(cancellationToken: ct);
-            session.StartTransaction(new TransactionOptions(readConcern: ReadConcern.Snapshot, writeConcern: WriteConcern.WMajority));
-            try { var result = await work(session); await session.CommitTransactionAsync(ct); return result; }
-            catch (MongoException error) when (error.HasErrorLabel("TransientTransactionError") && attempt < 2) { await session.AbortTransactionAsync(ct); }
-            catch (MongoWriteException error) when (error.WriteError.Category == ServerErrorCategory.DuplicateKey && attempt < 2)
-            { await session.AbortTransactionAsync(ct); }
-            catch (MongoCommandException error) when (error.Code is 20 or 303)
+            for (var attempt = 0; ; attempt++)
             {
-                _transactionsAvailable = false; _capabilityCheckedAt = Now;
-                throw new RewardsUnavailableException("Rewards are temporarily unavailable because database transactions are disabled.", error);
+                using var session = await client.StartSessionAsync(cancellationToken: deadline.Token);
+                try
+                {
+                    return await session.WithTransactionAsync((transaction, _) => work(transaction), options, deadline.Token);
+                }
+                catch (MongoWriteException error) when (error.WriteError.Category == ServerErrorCategory.DuplicateKey && attempt < 2)
+                {
+                    await Task.Delay(Random.Shared.Next(25, 76), deadline.Token);
+                }
             }
-            catch { if (session.IsInTransaction) await session.AbortTransactionAsync(ct); throw; }
         }
-        throw new RewardsUnavailableException("The rewards transaction could not be completed safely.");
+        catch (MongoCommandException error) when (error.Code is 20 or 303)
+        {
+            _transactionsAvailable = false;
+            _capabilityCheckedAt = Now;
+            throw new RewardsUnavailableException("Rewards are temporarily unavailable because database transactions are disabled.", error);
+        }
+        catch (OperationCanceledException error) when (!ct.IsCancellationRequested)
+        {
+            throw new RewardsUnavailableException("The rewards operation timed out. Refresh your wallet before retrying.", error);
+        }
+        catch (MongoException error) when (error.HasErrorLabel("TransientTransactionError") || error.HasErrorLabel("UnknownTransactionCommitResult"))
+        {
+            throw new RewardsUnavailableException("The rewards transaction could not be confirmed. Refresh your wallet before retrying.", error);
+        }
     }
 
     private void RequireStaff(string userId) { if (!staff.IsStaff(userId)) throw new UnauthorizedAccessException(); }

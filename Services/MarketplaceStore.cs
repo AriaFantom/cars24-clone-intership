@@ -1,7 +1,6 @@
 using backend.Models;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using MongoDB.Driver.GridFS;
 
 namespace backend.Services;
 
@@ -27,9 +26,6 @@ public sealed class MarketplaceStore(IMongoDatabase database)
     public IMongoCollection<WalletLedgerEntry> WalletLedger { get; } = database.GetCollection<WalletLedgerEntry>("WalletLedger");
     public IMongoCollection<ServiceVoucher> Vouchers { get; } = database.GetCollection<ServiceVoucher>("ServiceVouchers");
     public IMongoCollection<RewardAuditEvent> RewardAudit { get; } = database.GetCollection<RewardAuditEvent>("RewardAudit");
-    public IGridFSBucket<ObjectId> Files { get; } = new GridFSBucket<ObjectId>(database);
-    public IMongoCollection<BsonDocument> FileMetadata { get; } = database.GetCollection<BsonDocument>("fs.files");
-
     public async Task EnsureIndexesAsync(CancellationToken ct)
     {
         await SavedCars.Indexes.CreateOneAsync(new CreateIndexModel<SavedCar>(
@@ -92,7 +88,7 @@ public sealed class MarketplaceStore(IMongoDatabase database)
             Builders<WalletLedgerEntry>.IndexKeys.Ascending(x => x.EventKey),
             new CreateIndexOptions { Unique = true }), cancellationToken: ct);
         await WalletLedger.Indexes.CreateOneAsync(new CreateIndexModel<WalletLedgerEntry>(
-            Builders<WalletLedgerEntry>.IndexKeys.Ascending(x => x.UserId).Descending(x => x.CreatedAtUtc)), cancellationToken: ct);
+            Builders<WalletLedgerEntry>.IndexKeys.Ascending(x => x.UserId).Descending(x => x.CreatedAtUtc).Descending(x => x.Id)), cancellationToken: ct);
         await Vouchers.Indexes.CreateOneAsync(new CreateIndexModel<ServiceVoucher>(
             Builders<ServiceVoucher>.IndexKeys.Ascending(x => x.UserId).Ascending(x => x.RequestKey),
             new CreateIndexOptions { Unique = true }), cancellationToken: ct);

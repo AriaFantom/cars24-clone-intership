@@ -4,15 +4,17 @@ ASP.NET Core 10 API backed by MongoDB. The API covers cars, user accounts, booki
 
 ## Run locally
 
-1. Run `./scripts/setup-dev.ps1` if this checkout is new. Start MongoDB with `docker compose up -d mongodb`. To test file attachments, also run `docker compose up -d clamav`, then set `Attachments__ClamAvHost=localhost` for a directly-run API and expose the ClamAV port locally. The Docker API service connects to the included ClamAV service automatically.
+1. Run `./scripts/setup-dev.ps1` if this checkout is new. Start MongoDB with `docker compose up -d mongodb`.
 2. Run `dotnet run --launch-profile http` from this directory.
 3. Open `http://localhost:5035/swagger` for the API, or use [backend.http](backend.http) for example requests. `GET /health/db` checks the MongoDB connection.
 
-To run the API, MongoDB, and scanner in Docker, use `docker compose up --build` from this directory. The API listens on `http://localhost:5035`.
+To run the API and MongoDB in Docker, use `docker compose up --build` from this directory. The API listens on `http://localhost:5035`.
 
 `MongoSettings__ConnectionString` and `MongoSettings__DatabaseName` override the values in `appsettings.json`. Change the example database credentials before using the Compose file outside local development. `Cors__AllowedOrigins__0` can override the default frontend origin (`http://localhost:3000`).
 
 ## API routes
+
+For optional provider credentials, approved service data and local acceptance checks, see [marketplace setup](MARKETPLACE-SETUP.md).
 
 | Route | Purpose |
 | --- | --- |
@@ -28,7 +30,6 @@ To run the API, MongoDB, and scanner in Docker, use `docker compose up --build` 
 | `GET/POST /api/marketplace/saved-cars`, `POST /api/marketplace/cars/{id}/price` | Saved cars and seller price updates |
 | `GET/POST /api/marketplace/offers`, `POST /api/marketplace/offers/{id}/{decision}` | Private offers |
 | `GET/POST /api/conversations`, `GET/POST /api/conversations/{id}/messages` | Private chat |
-| `POST /api/conversations/{id}/attachments`, `GET /api/conversations/{id}/attachments/{fileId}` | Scanned private files |
 | `GET /api/notifications`, `GET/POST /api/notifications/preferences`, `GET /api/notifications/stream` | Inbox, choices, and live events |
 | `GET /api/rewards/referral`, `GET /api/rewards/wallet`, `GET/POST /api/rewards/deals` | Referral link, points ledger, and participant deal confirmations |
 | `GET /api/rewards/catalog`, `POST /api/rewards/vouchers` | Versioned service catalog and personal voucher requests |
@@ -48,7 +49,7 @@ IP detection is optional. Create a MaxMind account and license key, set `Pricing
 
 Automatic asking prices remain disabled until a seller enables them and confirms a minimum and maximum. A seller base-price, limit, classification, or automation change increments the listing version and invalidates older signed quotes. Scheduled daily recalculation at 06:00 Asia/Kolkata does not change the base price and does not invalidate an already issued quote. Saved-car alerts compare prices in the region recorded when the car was saved.
 
-## Push and file security
+## Push notifications
 
 Push starts in **simulated** mode. The API records simulated delivery separately from FCM acceptance; it does not claim that a device received a push. In-app notifications work without Firebase. To enable real push:
 
@@ -56,9 +57,7 @@ Push starts in **simulated** mode. The API records simulated delivery separately
 2. Store a Firebase service-account JSON **outside the repository** on a protected backend volume. Set `Firebase__ProjectId`, `Firebase__ServiceAccountPath`, `Firebase__FrontendOrigin`, and the public web values `Firebase__Web__ApiKey`, `Firebase__Web__AuthDomain`, `Firebase__Web__AppId`, `Firebase__Web__MessagingSenderId`, and `Firebase__Web__VapidPublicKey`. Configure an HTTPS frontend origin for production.
 3. Test a real device from Notification settings. The browser requests permission only when the user enables push. The server uses FCM HTTP v1 with a short-lived OAuth access token; no service credential is sent to browsers.
 
-The web client loads Firebase's hosted compatibility scripts only when push is enabled. Keep the Firebase project, service account, and VAPID keys together. Failed FCM requests retry; invalid registrations are removed. The worker logs structured push backlog counts and scanner readiness every minute, warning when jobs have been pending over five minutes or scanning is unavailable.
-
-Attachments require a reachable ClamAV daemon. Uploads fail closed when scanning is unavailable. JPEG, PNG, WebP, and unencrypted PDFs are accepted, up to 10 MB per file and five files per message. Stored files are accessible only to conversation participants. The worker removes unreferenced staged files after 24 hours.
+The web client loads Firebase's hosted compatibility scripts only when push is enabled. Keep the Firebase project, service account, and VAPID keys together. Failed FCM requests retry; invalid registrations are removed. The worker logs structured push backlog counts every minute and warns when jobs have been pending over five minutes.
 
 ## Referrals and points safety
 
