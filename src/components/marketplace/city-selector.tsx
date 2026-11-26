@@ -53,14 +53,14 @@ export function CitySelector({ cities, value, onSelect, compact = false }: {
     </Button>
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={12} aria-label="Choose your city">
-      <div className="relative"><Input autoFocus value={query} onChange={(event) => setQuery(event.target.value.slice(0, 80))}
-        placeholder="Search city" aria-label="Search supported cities" aria-controls={listId} className="pr-9" />
-        {query && <Button type="button" variant="ghost" size="icon-xs" className="absolute right-2 top-1/2 -translate-y-1/2" aria-label="Clear city search" onClick={() => setQuery("")}><X className="size-4" /></Button>}
+      <div className="flex items-center gap-2"><Input autoFocus value={query} onChange={(event) => setQuery(event.target.value.slice(0, 80))}
+        placeholder="Search city" aria-label="Search supported cities" aria-controls={listId} />
+        {query && <Button type="button" variant="ghost" size="icon" aria-label="Clear city search" onClick={() => setQuery("")}><X className="size-4" /></Button>}
       </div>
       <Button type="button" variant="ghost" className="mt-2 w-full justify-start" disabled={locating} onClick={useMyLocation}>
         <LocateFixed className="size-4" aria-hidden="true" />{locating ? "Finding your city…" : "Use my location"}
       </Button>
-      {message && <div className="mt-2 rounded-lg bg-muted p-2 text-xs" role="status"><p>{message}</p>{candidate && <Button size="sm" className="mt-2" onClick={() => { onSelect(candidate); setOpen(false); setCandidate(null); }}><Check className="size-4" />Confirm {candidate.name}</Button>}</div>}
+      {message && <div className="mt-2 rounded-lg bg-muted p-2 text-xs" role="status"><p>{message}</p>{candidate && <Button className="mt-2" onClick={() => { onSelect(candidate); setOpen(false); setCandidate(null); }}><Check className="size-4" />Confirm {candidate.name}</Button>}</div>}
       <div id={listId} role="group" aria-label="Supported cities" className="mt-2 max-h-[min(16rem,40dvh)] overflow-y-auto border-t pt-2">
         {matches.map((city) => <Button key={city.id} type="button" variant="ghost" aria-current={city.id === value || undefined}
           className="w-full justify-between"

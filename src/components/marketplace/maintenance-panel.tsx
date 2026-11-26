@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, errorMessage, type Car, type MaintenanceEstimate } from "@/lib/api";
-import { formatRupees } from "@/lib/demo-cars";
+import { formatRupees } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 
 export function MaintenancePanel({ car }: { car: Car }) {
@@ -55,7 +55,7 @@ export function MaintenancePanel({ car }: { car: Car }) {
           {error && (
             <div role="alert">
               <p>{error}</p>
-              <Button type="button" variant="link" className="mt-1 h-auto p-0 font-semibold" onClick={() => void load()}>
+              <Button type="button" variant="link" className="mt-1" onClick={() => void load()}>
                 Try again
               </Button>
             </div>
@@ -64,7 +64,7 @@ export function MaintenancePanel({ car }: { car: Car }) {
             <>
               {estimate.summary.status === "available" && (
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-                  <dt>Monthly planning range</dt>
+                  <dt>Monthly range</dt>
                   <dd className="text-right font-semibold">
                     {formatRupees(estimate.monthlyLow!)}–{formatRupees(estimate.monthlyHigh!)}
                   </dd>
@@ -72,31 +72,23 @@ export function MaintenancePanel({ car }: { car: Car }) {
                   <dd className="text-right">{formatRupees(estimate.annualTotal!)}</dd>
                   <dt>Annual servicing</dt>
                   <dd className="text-right">{formatRupees(estimate.annualService!)}</dd>
-                  <dt>Annual wear and repair reserve</dt>
+                  <dt>Annual repair allowance</dt>
                   <dd className="text-right">{formatRupees(estimate.annualWearAndRepairReserve!)}</dd>
                 </dl>
               )}
-              <p className="font-medium">{estimate.summary.basis || "No researched cost data"} · Age ×{estimate.ageMultiplier.toFixed(2)} · Kilometres ×{estimate.mileageMultiplier.toFixed(2)}</p>
-              <ul className="list-disc space-y-1 pl-4">
-                {estimate.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-              </ul>
               <div>
                 <p className="font-semibold">What to check next</p>
                 <ul className="mt-1 list-disc space-y-1 pl-4">
                   {estimate.insights.map(({ text }) => <li key={text}>{text}</li>)}
                 </ul>
               </div>
-              <p className="text-muted-foreground">{estimate.methodology}</p>
+              <p className="text-muted-foreground">Service history unverified.</p>
               {estimate.sources.length > 0 && (
                 <div>
                   <p className="font-semibold">Sources · researched {estimate.researchedAt}</p>
                   <ul className="mt-1 list-disc space-y-1 pl-4">
                     {estimate.sources.map((source) => (
-                      <li key={source.url}>
-                        <a href={source.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                          {source.title}
-                        </a>
-                      </li>
+                      <li key={source.url}>{source.title}</li>
                     ))}
                   </ul>
                 </div>

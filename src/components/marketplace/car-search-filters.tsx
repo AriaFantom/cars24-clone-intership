@@ -101,7 +101,7 @@ export function CarSearchFilters({ applied, facets, onApply }: {
             const error = checkedRanges.includes(from) ? rangeError(range, draft) : "";
             return (
               <AccordionItem key={from} value={from}>
-                <AccordionTrigger className="items-center gap-2">
+                <AccordionTrigger>
                   {title} {unit && <span className="text-muted-foreground">({unit})</span>}
                   {(draft[from] || draft[to]) && <Badge variant="secondary">Set</Badge>}
                 </AccordionTrigger>
@@ -130,12 +130,12 @@ export function CarSearchFilters({ applied, facets, onApply }: {
             if (!values.length) return null;
             return (
               <AccordionItem key={key} value={key}>
-                <AccordionTrigger className="items-center gap-2">
+                <AccordionTrigger>
                   {title}
                   {draft[key].length > 0 && <Badge variant="secondary">{draft[key].length}</Badge>}
                 </AccordionTrigger>
                 <AccordionContent>
-                  <FieldSet aria-label={title} className="max-h-56 gap-0 overflow-y-auto overscroll-contain px-1">
+                  <FieldSet aria-label={title} className="max-h-56 overflow-y-auto overscroll-contain">
                     {values.map((value, index) => {
                       const optionId = id + key + index;
                       return (
@@ -145,7 +145,7 @@ export function CarSearchFilters({ applied, facets, onApply }: {
                               ...current,
                               [key]: checked ? [...current[key], value] : current[key].filter((item) => item !== value),
                             }))} />
-                          <FieldLabel htmlFor={optionId} className="min-w-0 cursor-pointer py-2">
+                          <FieldLabel htmlFor={optionId} className="min-w-0 cursor-pointer">
                             <span className="wrap-anywhere">{value}</span>
                           </FieldLabel>
                         </Field>

@@ -78,7 +78,7 @@ export function MarketplaceNav({
               </Button>
             </SheetTrigger>
             <SheetContent side="right">
-              <SheetHeader className="pr-16">
+              <SheetHeader>
                 <SheetTitle>Cars24 menu</SheetTitle>
                 <SheetDescription>Choose where to go.</SheetDescription>
               </SheetHeader>

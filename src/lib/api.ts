@@ -138,6 +138,7 @@ export type City = {
 export type CityCatalog = { version: string; cities: City[] };
 export type CityResolution = { status: string; city: City | null; confirmationRequired: boolean; message: string };
 export type Facility = {
+  distanceFromCityCenterKm?: number | null;
   id: string;
   cityId: string;
   name: string;
@@ -168,7 +169,7 @@ export type RegionalPrice = {
   regionConfirmationRequired: boolean;
   multiplier: number;
   adjustments: { code: string; label: string; percent: number }[];
-  fuel: { petrolPrice: number | null; dieselPrice: number | null; sourceUpdatedAtUtc: string | null; stale: boolean; sourceName: string; sourceUrl: string } | null;
+  fuel: { petrolPrice: number | null; dieselPrice: number | null; sourceUpdatedAtUtc: string | null; locationName?: string; locationType?: "city" | "state"; stale: boolean; sourceName: string; sourceUrl: string } | null;
   calculatedAtUtc: string;
   rulesVersion: string;
   methodology: string;
@@ -242,7 +243,7 @@ export type ChatMessage = {
   senderId: string;
   recipientId: string;
   text: string;
-  attachmentIds: string[];
+  attachmentIds?: string[];
   createdAtUtc: string;
   readAtUtc: string | null;
 };
@@ -271,7 +272,7 @@ export type NotificationPreferences = {
 export type ReferralDetails = { code: string; link: string; referredByCode: string | null };
 export type WalletLedgerEntry = { id: string; type: string; amount: number; reason: string; balanceAfter: number; createdAtUtc: string };
 export type ServiceVoucher = { id: string; nameSnapshot: string; descriptionSnapshot: string; pointsCost: number; status: string; createdAtUtc: string };
-export type WalletSummary = { balance: number; spendableBalance: number; recoveryBalance: number; lifetimeEarned: number; entries: WalletLedgerEntry[]; vouchers: ServiceVoucher[] };
+export type WalletSummary = { transactionsAvailable: boolean; balance: number; spendableBalance: number; recoveryBalance: number; lifetimeEarned: number; entries: WalletLedgerEntry[]; vouchers: ServiceVoucher[]; nextCursor: string | null };
 export type DealCompletion = { id: string; carId: string; buyerId: string; sellerId: string; sourceType: string; sourceId: string; status: string; buyerConfirmedAtUtc: string | null; sellerConfirmedAtUtc: string | null; createdAtUtc: string; reviewNote?: string | null };
 export type EligibleDealSource = { sourceType: string; sourceId: string; carId: string; carTitle: string; role: string; description: string };
 export type ServiceCatalogItem = { id: string; name: string; description: string; pointCost: number; fulfillmentInstructions: string; enabled: boolean };

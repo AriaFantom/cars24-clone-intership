@@ -15,7 +15,7 @@ export function ListingCityControl({ car, onChanged }: { car: Car; onChanged: (c
     <NativeSelect className="mt-1" value={cityId} onChange={(event) => setCityId(event.target.value)}>
       <option value="">Needs correction</option>{cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
     </NativeSelect></label>
-    <Button size="sm" variant="outline" disabled={busy || !cityId || cityId === car.cityId} onClick={async () => { setBusy(true); setMessage(""); try { const changed = await api<Car>(`/api/marketplace/cars/${car.id}/location`, { method: "POST", body: JSON.stringify({ cityId }) }); onChanged(changed); setMessage("City updated."); } catch (reason) { setMessage(errorMessage(reason)); } finally { setBusy(false); } }}>{busy ? "Saving…" : "Update city"}</Button>
+    <Button variant="outline" disabled={busy || !cityId || cityId === car.cityId} onClick={async () => { setBusy(true); setMessage(""); try { const changed = await api<Car>(`/api/marketplace/cars/${car.id}/location`, { method: "POST", body: JSON.stringify({ cityId }) }); onChanged(changed); setMessage("City updated."); } catch (reason) { setMessage(errorMessage(reason)); } finally { setBusy(false); } }}>{busy ? "Saving…" : "Update city"}</Button>
     {message && <span role="status" className="w-full text-xs">{message}</span>}
   </div>;
 }

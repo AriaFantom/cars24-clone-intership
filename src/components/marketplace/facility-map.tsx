@@ -14,15 +14,16 @@ export default function FacilityMap({ city, facilities }: { city: City; faciliti
       if (disposed || !element.current) return;
       const L = module.default;
       const map = L.map(element.current, { scrollWheelZoom: false }).setView([city.center.latitude, city.center.longitude], 11);
+      map.attributionControl.setPrefix(false);
       L.tileLayer(process.env.NEXT_PUBLIC_OSM_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        attribution: "© OpenStreetMap contributors · Open Database License (ODbL)",
       }).addTo(map);
       for (const facility of facilities) {
         const color = facility.platformVerified ? "#6d28d9" : "#0f766e";
         L.circleMarker([facility.latitude, facility.longitude], { radius: 8, color, fillColor: color, fillOpacity: .85, weight: 2 })
           .bindPopup(`<strong>${escapeHtml(facility.name)}</strong><br>${escapeHtml(facility.address)}<br>${facility.platformVerified ? "Verified platform location" : "Third-party service centre"}`)
-          .bindTooltip(facility.name, { direction: "top" }).addTo(map);
+          .bindTooltip(escapeHtml(facility.name), { direction: "top" }).addTo(map);
       }
       cleanup = () => map.remove();
     });

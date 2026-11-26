@@ -76,7 +76,7 @@ export function NotificationCenter() {
         <PopoverContent aria-label="Notifications" align="end" collisionPadding={12}>
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Notifications</h2>
-            <Button type="button" variant="link" size="xs" onClick={async () => {
+            <Button type="button" variant="link" onClick={async () => {
               try { await api("/api/notifications/read-all", { method: "POST" }); await refresh(); }
               catch { setError("Could not mark notifications as read."); }
             }}>Mark all read</Button>
@@ -85,7 +85,7 @@ export function NotificationCenter() {
           <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto">
             {items.map((item) => (
               <li key={item.id} className={`rounded-md p-2 text-sm ${item.readAtUtc ? "" : "bg-muted"}`}>
-                <Link href={item.url} onClick={() => { void markRead(item); setOpen(false); }} className="block underline-offset-2 hover:underline">
+                <Link href={item.url.startsWith("/") && !item.url.startsWith("//") && !item.url.includes("\\") ? item.url : "/dashboard"} onClick={() => { void markRead(item); setOpen(false); }} className="block underline-offset-2 hover:underline">
                   {item.title}
                 </Link>
                 <time className="text-xs text-muted-foreground" dateTime={item.createdAtUtc}>{new Date(item.createdAtUtc).toLocaleString()}</time>
@@ -93,9 +93,9 @@ export function NotificationCenter() {
             ))}
           </ul>
           {!items.length && <p className="py-4 text-sm text-muted-foreground">No notifications yet.</p>}
-          {cursor && <Button type="button" variant="link" size="sm" onClick={() => void loadMore()}>Load more</Button>}
+          {cursor && <Button type="button" variant="link" onClick={() => void loadMore()}>Load more</Button>}
           <Separator />
-          <Button asChild variant="link" size="xs" className="justify-start"><Link href="/dashboard?section=settings" onClick={() => setOpen(false)}>Notification settings</Link></Button>
+          <Button asChild variant="link" className="justify-start"><Link href="/dashboard?section=settings" onClick={() => setOpen(false)}>Notification settings</Link></Button>
         </PopoverContent>
     </Popover>
   );

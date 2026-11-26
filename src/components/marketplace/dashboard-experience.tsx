@@ -15,7 +15,7 @@ import {
   type Booking,
   type Appointment,
 } from "@/lib/api";
-import { formatRupees } from "@/lib/demo-cars";
+import { formatRupees } from "@/lib/currency";
 import { MarketplaceHub } from "./marketplace-hub";
 import { revokeThisDevice } from "@/lib/push-client";
 import { ListingCityControl } from "./listing-city-control";
@@ -157,9 +157,9 @@ export function DashboardExperience() {
         ) : (
           <div className="grid w-full min-w-0 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
             <div>
-              <Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetTrigger asChild><Button variant="outline" className="w-full justify-start lg:hidden"><Menu /> Dashboard menu</Button></SheetTrigger><SheetContent side="left"><SheetHeader><SheetTitle>Your dashboard</SheetTitle><SheetDescription>Choose the area you want to manage.</SheetDescription></SheetHeader><nav aria-label="Mobile dashboard sections" className="space-y-1 p-3">{sections.map(([id, label, Icon]) => <Button key={id} type="button" variant="ghost" onClick={() => chooseSection(id)} aria-current={section === id ? "page" : undefined} className={`min-h-11 w-full justify-start gap-3 rounded-xl px-3 ${section === id ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"}`}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Button>)}</nav></SheetContent></Sheet>
+              <Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetTrigger asChild><Button variant="outline" className="w-full justify-start lg:hidden"><Menu /> Dashboard menu</Button></SheetTrigger><SheetContent side="left"><SheetHeader><SheetTitle>Your dashboard</SheetTitle><SheetDescription>Choose the area you want to manage.</SheetDescription></SheetHeader><nav aria-label="Mobile dashboard sections" className="space-y-1 p-3">{sections.map(([id, label, Icon]) => <Button key={id} type="button" variant="ghost" onClick={() => chooseSection(id)} aria-current={section === id ? "page" : undefined} className={`w-full justify-start ${section === id ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"}`}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Button>)}</nav></SheetContent></Sheet>
               <nav id="dashboard-menu" aria-label="Dashboard sections" className="hidden rounded-2xl border bg-card p-2 lg:sticky lg:top-4 lg:block">
-                {sections.map(([id, label, Icon]) => <Button key={id} type="button" variant="ghost" onClick={() => chooseSection(id)} aria-current={section === id ? "page" : undefined} className={`min-h-11 w-full justify-start gap-3 rounded-xl px-3 ${section === id ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"}`}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Button>)}
+                {sections.map(([id, label, Icon]) => <Button key={id} type="button" variant="ghost" onClick={() => chooseSection(id)} aria-current={section === id ? "page" : undefined} className={`w-full justify-start ${section === id ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"}`}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Button>)}
               </nav>
             </div>
             <div className="min-h-72 min-w-0 space-y-6 rounded-2xl border bg-card p-5 sm:p-7 lg:p-8">
@@ -241,7 +241,7 @@ export function DashboardExperience() {
                         {appointment.status}
                       </p>
                       {["Pending", "Confirmed"].includes(appointment.status) && (
-                        <Button size="sm" variant="outline" className="mt-2" onClick={async () => {
+                        <Button variant="outline" className="mt-2" onClick={async () => {
                           try {
                             await api(`/api/appointments/${appointment.id}/cancel`, { method: "POST" });
                             setRefresh((value) => value + 1);

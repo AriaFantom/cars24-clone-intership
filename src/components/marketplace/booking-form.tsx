@@ -73,11 +73,11 @@ export function BookingForm({
     }
   }
   return (
-    <Card className="rounded-2xl">
+    <Card>
       <CardContent>
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-xl font-bold">{car.title}</h2>
-          <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Close
           </Button>
         </div>

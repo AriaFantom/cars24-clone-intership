@@ -85,8 +85,8 @@ export function NotificationSettings() {
               onChange={(event) => setSettings({ ...settings, quietStart: event.target.value })} /></label>
             <label className="space-y-1">Until <Input type="time" value={settings.quietEnd}
               onChange={(event) => setSettings({ ...settings, quietEnd: event.target.value })} /></label>
-            <label className="space-y-1">Timezone <Input className="w-48" value={settings.timeZone}
-              onChange={(event) => setSettings({ ...settings, timeZone: event.target.value })} /></label>
+            <label className="space-y-1">Timezone <div className="w-48 max-w-full"><Input value={settings.timeZone}
+              onChange={(event) => setSettings({ ...settings, timeZone: event.target.value })} /></div></label>
           </div>
         )}
       </div>
@@ -101,7 +101,7 @@ export function NotificationSettings() {
           </>
         ) : <p className="self-center text-sm text-muted-foreground">Push is not configured. In-app alerts are available.</p>}
       </div>
-      <p className="text-xs text-muted-foreground">On supported iPhones and iPads, add this site to your Home Screen before enabling push. Browser permission is requested only when you select “Enable push.”</p>
+      <p className="text-xs text-muted-foreground">iPhone and iPad: Add this site to your Home Screen to enable push.</p>
       {status && <p role="status" className="text-sm">{status}</p>}
     </section>
   );

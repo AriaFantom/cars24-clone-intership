@@ -6,9 +6,9 @@ import { ArrowLeft, ArrowRight, Check, CheckCircle2 } from "lucide-react";
 import { api, ApiError, errorMessage, type City, type CityCatalog, type RegionalPrice, type User } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -248,15 +248,12 @@ export function ListingForm() {
   }
 
   return (
-    <Card className="min-w-0 gap-6">
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           {created && <CheckCircle2 className="size-5 text-primary" aria-hidden="true" />}
           {created ? "Your listing is live" : "Create your listing"}
         </CardTitle>
-        <CardDescription>
-          {created ? "Buyers in your selected city can now find your car." : "Add the details buyers will see on your listing."}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {created ? (
@@ -288,7 +285,7 @@ export function ListingForm() {
             </ol>
             <FieldGroup className="gap-5 lg:[&>[data-listing-step]]:min-h-67">
               <div data-listing-step hidden={step !== 0}>
-                <FieldSet className="gap-4" disabled={busy}>
+                <FieldSet disabled={busy}>
                   <FieldLegend ref={step === 0 ? stepTitleRef : undefined} tabIndex={-1}>{steps[0].title}</FieldLegend>
                   <FieldGroup className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
                     <ListingInput label="Brand" name="brand" required pattern=".*\S.*" maxLength={80} placeholder="Hyundai" />
@@ -305,7 +302,7 @@ export function ListingForm() {
                 </FieldSet>
               </div>
               <div data-listing-step hidden={step !== 1}>
-                <FieldSet className="gap-4" disabled={busy}>
+                <FieldSet disabled={busy}>
                   <FieldLegend ref={step === 1 ? stepTitleRef : undefined} tabIndex={-1}>{steps[1].title}</FieldLegend>
                   <FieldGroup className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
                     <ListingInput label="Kilometres driven" name="km" type="number" inputMode="numeric" required min={0} max={2147483647} placeholder="45000" />
@@ -316,15 +313,14 @@ export function ListingForm() {
                 </FieldSet>
               </div>
               <div data-listing-step hidden={step !== 2}>
-                <FieldSet className="gap-3" disabled={busy}>
+                <FieldSet disabled={busy}>
                   <FieldLegend ref={step === 2 ? stepTitleRef : undefined} tabIndex={-1}>{steps[2].title}</FieldLegend>
                   <FieldGroup className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
                     <ListingInput label="Asking price (₹)" name="price" type="number" inputMode="numeric" required min={1} max={maximumPrice} placeholder="550000" />
                     <ListingSelect label="Listing city" name="cityId" placeholder={cities ? "Choose a city" : "Loading cities…"}
-                      disabled={!cities?.length} required aria-describedby="listing-city-help"
+                      disabled={!cities?.length} required
                       options={(cities ?? []).map((city) => ({ value: city.id, label: [city.name, city.state].join(", ") }))} />
                   </FieldGroup>
-                  <FieldDescription id="listing-city-help">Buyers see the city you select.</FieldDescription>
                   {cityError && <div className="flex flex-wrap items-center gap-2">
                     <FieldError>{cityError}</FieldError>
                     <Button type="button" variant="outline" onClick={() => { setCityError(""); setCityRetry((value) => value + 1); }}>Retry</Button>
@@ -340,7 +336,6 @@ export function ListingForm() {
                             invalidatePreview();
                           }} />
                         </Field>
-                        <FieldDescription>Set the range buyers can be shown. The recommendation uses seasonal pricing rules.</FieldDescription>
                         {automaticPricing && (
                           <FieldGroup className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
                             <ListingInput label="Minimum price (₹)" name="minimumPrice" type="number" inputMode="numeric" min={1} max={maximumPrice}

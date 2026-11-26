@@ -8,10 +8,10 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  api, apiBaseUrl, errorMessage,
+  api, errorMessage,
   type Appointment, type Car, type ChatMessage, type Conversation, type Offer, type User,
 } from "@/lib/api";
-import { formatRupees } from "@/lib/demo-cars";
+import { formatRupees } from "@/lib/currency";
 import { NotificationSettings } from "./notification-settings";
 import { RegionalPricePanel } from "./regional-price-panel";
 
@@ -27,7 +27,6 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageCursor, setMessageCursor] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const [attachments, setAttachments] = useState<File[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [revision, setRevision] = useState<Record<string, string>>({});
   const [pricingDrafts, setPricingDrafts] = useState<Record<string, { enabled: boolean; minimum: string; maximum: string; bodyType: string; isOffRoad: boolean }>>(
@@ -117,22 +116,14 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
     finally { setBusy(false); }
   }
   async function sendMessage() {
-    if (!selected || (!text.trim() && attachments.length === 0)) return;
+    if (!selected || !text.trim()) return;
     setBusy(true); setStatus("");
     try {
       const clientMessageId = crypto.randomUUID();
-      const ids: string[] = [];
-      for (const file of attachments) {
-        const body = new FormData();
-        body.set("clientMessageId", clientMessageId);
-        body.set("file", file);
-        const uploaded = await api<{ id: string }>(`/api/conversations/${selected}/attachments`, { method: "POST", body });
-        ids.push(uploaded.id);
-      }
       await api(`/api/conversations/${selected}/messages`, {
-        method: "POST", body: JSON.stringify({ clientMessageId, text, attachmentIds: ids }),
+        method: "POST", body: JSON.stringify({ clientMessageId, text }),
       });
-      setText(""); setAttachments([]); await loadMessages(selected); await refresh();
+      setText(""); await loadMessages(selected); await refresh();
     } catch (error) { setStatus(errorMessage(error)); }
     finally { setBusy(false); }
   }
@@ -147,8 +138,8 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
             <p className="font-medium">{carName(appointment.carId)} · {new Date(appointment.scheduledAtUtc).toLocaleString()}</p>
             <p className="text-sm">Status: {appointment.status}</p>
             {appointment.status === "Pending" && <div className="flex gap-2">
-              <Button size="sm" disabled={busy} onClick={() => void act(`/api/appointments/${appointment.id}/confirm`)}>Confirm</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(`/api/appointments/${appointment.id}/decline`)}>Decline</Button>
+              <Button disabled={busy} onClick={() => void act(`/api/appointments/${appointment.id}/confirm`)}>Confirm</Button>
+              <Button variant="outline" disabled={busy} onClick={() => void act(`/api/appointments/${appointment.id}/decline`)}>Decline</Button>
             </div>}
           </CardContent></Card>
         ))}
@@ -162,14 +153,14 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
             {offer.status === "Accepted" && <p className="text-xs text-muted-foreground">Accepted for discussion; this car is not reserved or sold.</p>}
             {offer.status === "Pending" && (offer.sellerId === user.id
               ? <div className="flex gap-2">
-                  <Button size="sm" disabled={busy} onClick={() => void act(`/api/marketplace/offers/${offer.id}/accept`)}>Accept</Button>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(`/api/marketplace/offers/${offer.id}/reject`)}>Reject</Button>
+                  <Button disabled={busy} onClick={() => void act(`/api/marketplace/offers/${offer.id}/accept`)}>Accept</Button>
+                  <Button variant="outline" disabled={busy} onClick={() => void act(`/api/marketplace/offers/${offer.id}/reject`)}>Reject</Button>
                 </div>
               : <div className="flex flex-wrap gap-2">
-                  <Input className="w-36" type="number" min="1" aria-label="Revised offer amount" placeholder="New amount"
-                    value={revision[offer.id] ?? ""} onChange={(event) => setRevision({ ...revision, [offer.id]: event.target.value })} />
-                  <Button size="sm" disabled={busy || Number(revision[offer.id]) < 1} onClick={() => void revise(offer.id)}>Revise</Button>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(`/api/marketplace/offers/${offer.id}/withdraw`)}>Withdraw</Button>
+                  <div className="w-36 max-w-full"><Input type="number" min="1" aria-label="Revised offer amount" placeholder="New amount"
+                    value={revision[offer.id] ?? ""} onChange={(event) => setRevision({ ...revision, [offer.id]: event.target.value })} /></div>
+                  <Button disabled={busy || Number(revision[offer.id]) < 1} onClick={() => void revise(offer.id)}>Revise</Button>
+                  <Button variant="outline" disabled={busy} onClick={() => void act(`/api/marketplace/offers/${offer.id}/withdraw`)}>Withdraw</Button>
                 </div>)}
           </CardContent></Card>
         ))}
@@ -182,9 +173,9 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
           return <div key={car.id} className="space-y-3 rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-36 flex-1">{car.title} · base {formatRupees(car.price)}</span>
-              <Input className="w-36" type="number" min="1" aria-label={`New price for ${car.title}`} placeholder="New base price"
-                value={prices[car.id] ?? ""} onChange={(event) => setPrices({ ...prices, [car.id]: event.target.value })} />
-              <Button size="sm" disabled={busy || Number(prices[car.id]) < 1} onClick={() => void updatePrice(car.id)}>Update base price</Button>
+              <div className="w-36 max-w-full"><Input type="number" min="1" aria-label={`New price for ${car.title}`} placeholder="New base price"
+                value={prices[car.id] ?? ""} onChange={(event) => setPrices({ ...prices, [car.id]: event.target.value })} /></div>
+              <Button disabled={busy || Number(prices[car.id]) < 1} onClick={() => void updatePrice(car.id)}>Update base price</Button>
             </div>
             <label className="flex items-center gap-2"><Checkbox checked={draft.enabled}
               onCheckedChange={(checked) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, enabled: checked === true } })} />
@@ -197,17 +188,17 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
                   <option>MUV</option><option>Coupe</option><option>Other</option>
                 </NativeSelect>
               </label>
-              <label className="flex h-10 items-center gap-2 text-xs"><Checkbox checked={draft.isOffRoad}
+              <label className="flex items-center gap-2 text-xs"><Checkbox checked={draft.isOffRoad}
                 onCheckedChange={(checked) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, isOffRoad: checked === true } })} /> Off-road vehicle</label>
             </div>
             {draft.enabled && <div className="flex flex-wrap gap-2">
-              <Input className="w-40" type="number" min="1" aria-label={`Minimum automatic price for ${car.title}`} value={draft.minimum}
-                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, minimum: event.target.value } })} />
-              <Input className="w-40" type="number" min="1" aria-label={`Maximum automatic price for ${car.title}`} value={draft.maximum}
-                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, maximum: event.target.value } })} />
+              <div className="w-40 max-w-full"><Input type="number" min="1" aria-label={`Minimum automatic price for ${car.title}`} value={draft.minimum}
+                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, minimum: event.target.value } })} /></div>
+              <div className="w-40 max-w-full"><Input type="number" min="1" aria-label={`Maximum automatic price for ${car.title}`} value={draft.maximum}
+                onChange={(event) => setPricingDrafts({ ...pricingDrafts, [car.id]: { ...draft, maximum: event.target.value } })} /></div>
             </div>}
             <RegionalPricePanel pricing={car.pricing} />
-            <Button size="sm" variant="outline" disabled={busy || draft.enabled &&
+            <Button variant="outline" disabled={busy || draft.enabled &&
               (Number(draft.minimum) < 1 || Number(draft.maximum) < Number(draft.minimum))}
               onClick={() => void updatePricingSettings(car.id)}>Save pricing settings</Button>
           </div>;
@@ -218,9 +209,9 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
         <div className="grid gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
           <div className="space-y-2">
             {conversations.map(({ conversation, unread }) => <Button type="button" variant="outline" key={conversation.id}
-              className={`h-auto w-full justify-start whitespace-normal p-3 text-left text-sm ${selected === conversation.id ? "bg-muted" : ""}`}
+              className={`w-full justify-start text-left ${selected === conversation.id ? "bg-muted" : ""}`}
               onClick={() => setSelected(conversation.id)}>
-              {carName(conversation.carId)} {unread > 0 && <strong>({unread} new)</strong>}
+              <span className="min-w-0 truncate">{carName(conversation.carId)}</span> {unread > 0 && <strong>({unread} new)</strong>}
               {conversation.blockedBy && <span className="block text-xs">Blocked</span>}
             </Button>)}
             {!conversations.length && <p className="text-sm text-muted-foreground">No conversations yet.</p>}
@@ -228,39 +219,29 @@ export function MarketplaceHub({ user, myCars, section }: { user: User; myCars: 
           {active && <Card><CardContent className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold">{carName(active.carId)}</h3>
-              <Button size="sm" variant="outline" disabled={busy || !!active.blockedBy && active.blockedBy !== user.id}
+              <Button variant="outline" disabled={busy || !!active.blockedBy && active.blockedBy !== user.id}
                 onClick={() => void act(`/api/conversations/${active.id}/${active.blockedBy ? "unblock" : "block"}`)}>
                 {active.blockedBy ? "Unblock" : "Block"}
               </Button>
             </div>
-            {messageCursor && <Button size="sm" variant="ghost" onClick={async () => {
+            {messageCursor && <Button variant="ghost" onClick={async () => {
               const page = await api<{ items: ChatMessage[]; nextCursor: string | null }>(`/api/conversations/${active.id}/messages?before=${messageCursor}`);
               setMessages((current) => [...page.items.reverse(), ...current]); setMessageCursor(page.nextCursor);
             }}>Older messages</Button>}
             <ol className="max-h-80 space-y-2 overflow-y-auto" aria-label="Conversation messages">
               {messages.map((message) => <li key={message.id}
                 className={`rounded-lg p-2 text-sm ${message.senderId === user.id ? "bg-primary/10" : "bg-muted"}`}>
-                <p>{message.text}</p>
-                {message.attachmentIds.map((fileId) => <a key={fileId} target="_blank" rel="noopener noreferrer"
-                  className="block underline" href={`${apiBaseUrl}/api/conversations/${active.id}/attachments/${fileId}`}>View attachment</a>)}
+                <p>{message.text || (message.attachmentIds?.length
+                  ? "This message included a file that is no longer available."
+                  : "This message is unavailable.")}</p>
                 <time className="text-xs text-muted-foreground" dateTime={message.createdAtUtc}>{new Date(message.createdAtUtc).toLocaleString()}</time>
               </li>)}
             </ol>
             {active.blockedBy ? <p className="text-sm">This conversation is blocked.</p> : <>
               <label className="block text-sm" htmlFor="chat-message">Message</label>
-              <Textarea id="chat-message" maxLength={2000} className="min-h-20" value={text}
+              <Textarea id="chat-message" maxLength={2000} value={text}
                 onChange={(event) => setText(event.target.value)} />
-              <label className="block text-sm">Attach images or PDFs (up to five, 10 MB each)
-                <Input type="file" className="mt-1" multiple accept="image/jpeg,image/png,image/webp,application/pdf"
-                  onChange={(event) => {
-                    const files = [...(event.target.files ?? [])];
-                    if (files.length > 5 || files.some((file) => file.size > 10 * 1024 * 1024)) {
-                      setStatus("Choose up to five files, each under 10 MB."); return;
-                    }
-                    setAttachments(files);
-                  }} />
-              </label>
-              <Button disabled={busy || (!text.trim() && !attachments.length)} onClick={() => void sendMessage()}>Send message</Button>
+              <Button disabled={busy || !text.trim()} onClick={() => void sendMessage()}>Send message</Button>
             </>}
           </CardContent></Card>}
         </div>

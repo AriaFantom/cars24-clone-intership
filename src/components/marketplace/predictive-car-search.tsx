@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import { api, type CarSuggestion, type CarSuggestionsResponse } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 export function PredictiveCarSearch({
   value,
@@ -14,7 +14,6 @@ export function PredictiveCarSearch({
   placeholder = "Search by brand, model, variant, or year",
   label = "Search used cars",
   className,
-  inputClassName,
   submitOnSelect = false,
   cityId,
 }: {
@@ -24,7 +23,6 @@ export function PredictiveCarSearch({
   placeholder?: string;
   label?: string;
   className?: string;
-  inputClassName?: string;
   submitOnSelect?: boolean;
   cityId?: string;
 }) {
@@ -105,39 +103,41 @@ export function PredictiveCarSearch({
   return (
     <form className={cn("relative", className)} role="search" onSubmit={submit}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input
-        value={value}
-        onChange={(event) => onValueChange(event.target.value.slice(0, 120))}
-        onKeyDown={keyDown}
-        onFocus={() => { if (showingSuggestions.length) setOpen(true); }}
-        placeholder={placeholder}
-        aria-label={label}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={isOpen}
-        aria-controls={listId}
-        aria-activedescendant={isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-        autoComplete="off"
-        disabled={!cityId}
-        className={cn("pl-10 pr-11", inputClassName)}
-      />
-      {value && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="absolute right-2 top-1/2 z-10 -translate-y-1/2"
-          aria-label="Clear search"
-          onClick={() => {
-            onValueChange("");
-            setSuggestions([]);
-            setOpen(false);
-          }}
-        >
-          <X aria-hidden="true" />
-        </Button>
-      )}
+      <div className="flex items-center gap-2">
+        <InputGroup>
+          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+          <InputGroupInput
+            value={value}
+            onChange={(event) => onValueChange(event.target.value.slice(0, 120))}
+            onKeyDown={keyDown}
+            onFocus={() => { if (showingSuggestions.length) setOpen(true); }}
+            placeholder={placeholder}
+            aria-label={label}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            aria-activedescendant={isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+            autoComplete="off"
+            disabled={!cityId}
+          />
+        </InputGroup>
+        {value && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Clear search"
+            onClick={() => {
+              onValueChange("");
+              setSuggestions([]);
+              setOpen(false);
+            }}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
+      </div>
       {isOpen && (
         <div
           id={listId}
@@ -154,7 +154,7 @@ export function PredictiveCarSearch({
               aria-selected={activeIndex === index}
               variant="ghost"
               className={cn(
-                "h-auto min-h-11 w-full justify-between gap-3 whitespace-normal rounded-lg px-3 py-2 text-left text-sm",
+                "w-full justify-between text-left",
                 activeIndex === index ? "bg-accent text-accent-foreground" : "hover:bg-accent focus-visible:bg-accent",
               )}
               onMouseDown={(event) => event.preventDefault()}

@@ -42,10 +42,10 @@ export function ListingActions({ car, regionId, regionConfirmed }: {
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Button type="button" variant="outline" className="flex-1" onClick={() => setOpen(!open)} aria-expanded={open}>
           Make offer
         </Button>
-        <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => void messageSeller()} disabled={busy}>
+        <Button type="button" variant="outline" className="flex-1" onClick={() => void messageSeller()} disabled={busy}>
           Message seller
         </Button>
       </div>
@@ -54,7 +54,7 @@ export function ListingActions({ car, regionId, regionConfirmed }: {
           <label htmlFor={`offer-${car.id}`} className="text-xs font-medium">Your private offer (₹)</label>
           <Input id={`offer-${car.id}`} type="number" min="1" max="1000000000" value={amount}
             onChange={(event) => setAmount(event.target.value)} />
-          <Button type="button" size="sm" disabled={busy || Number(amount) < 1} onClick={() => void offer()}>Send offer</Button>
+          <Button type="button" disabled={busy || Number(amount) < 1} onClick={() => void offer()}>Send offer</Button>
         </div>
       )}
       {status && <p role="status" className="text-xs">{status} {status.includes("sign in") && <Link className="underline" href="/dashboard">Sign in</Link>}</p>}
